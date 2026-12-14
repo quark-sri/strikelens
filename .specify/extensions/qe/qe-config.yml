@@ -1,0 +1,50 @@
+# Configuration for the qe extension (qestack test design in the plan phase).
+
+qestack:
+  # When the qestack Claude Code plugin is installed, the commands use the skills and the
+  # agents with this prefix, for example "qestack:test-case-designer".
+  plugin_prefix: "qestack"
+  # When the plugin is not installed, the commands read the skill and agent files from this
+  # folder. The path is relative to the repository root.
+  local_path: "../qestack/plugins/qestack"
+
+# The test pyramid layers. Each test case gets exactly one layer.
+layers:
+  unit:
+    meaning: "Pure logic in one module. No database, no file, no network, no real clock."
+    test_dir: "tests/unit"
+  integration:
+    meaning: "Real local infrastructure in the process: a temporary database, files, the calendar package, fake vendor adapters with recorded responses."
+    test_dir: "tests/integration"
+  api:
+    meaning: "Tests through a public interface of the feature: the Python read API, the CLI commands, HTTP endpoints, the configuration contract, vendor port contracts."
+    test_dir: "tests/contract"
+  ui:
+    meaning: "Tests through the web dashboard (spec 012 and later). Use n/a for a feature with no user interface."
+    test_dir: "tests/ui"
+
+# A test case that needs a real external service is not automated (constitution IV).
+# Mark it with layer "manual" and put it in quickstart.md Part B. It does not count in the pyramid.
+manual_layer: "manual"
+
+# Target share of the automated test cases for each layer, in percent.
+# The design reports the real share and explains each layer that is outside its range.
+pyramid_targets:
+  unit: { min: 50, max: 80 }
+  integration: { min: 10, max: 35 }
+  api: { min: 5, max: 25 }
+  ui: { min: 0, max: 10 }
+
+review:
+  # The reviewers run as independent subagents. None of them sees the other reports.
+  reviewers:
+    - testcase-reviewer          # skill: rubric T1 to T7 on each test case
+    - domain-oracle-reviewer     # agent: expected results against the spec
+    - test-automation-architect  # agent: the layer of each case and the pyramid shape
+  max_rounds: 3
+  # The design is accepted when there is no open blocker or major finding.
+  accept_when: "no open blocker or major finding"
+
+output:
+  test_cases: "test-cases.md"
+  review: "test-case-review.md"

@@ -157,8 +157,12 @@ Do these steps for each specification, in this order:
 1. `/speckit-specify <description>` — creates the branch and `specs/NNN-name/spec.md`.
 2. `/speckit-clarify` — closes open questions in the specification.
 3. `/speckit-plan` — writes `plan.md`, `research.md`, `data-model.md` and `contracts/`.
-   Technology choices go here.
-4. `/speckit-tasks` — writes `tasks.md`.
+   Technology choices go here. Then the hooks of the `qe` extension run:
+   `/speckit-qe-testdesign` writes `test-cases.md` (test cases from the spec, each on a test
+   pyramid layer: unit, integration, api or ui), and `/speckit-qe-testreview` reviews them with
+   independent qestack reviewers and writes `test-case-review.md`.
+4. `/speckit-tasks` — writes `tasks.md`. It starts only when the test case review says ACCEPT.
+   Its test tasks cite the `TC-NNN` IDs.
 5. `/speckit-analyze` — checks that all files agree. It must show no CRITICAL issues.
 6. `/speckit-implement` — builds the feature, tests first.
 

@@ -1,5 +1,6 @@
 installed:
 - git
+- qe
 settings:
   auto_execute_hooks: true
 hooks:
@@ -40,6 +41,14 @@ hooks:
     description: Auto-commit before implementation planning
     condition: null
   before_tasks:
+  - extension: qe
+    command: speckit.qe.gate
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.qe.gate?
+    description: Check that the reviewed test design exists before task generation
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true
@@ -112,6 +121,22 @@ hooks:
     description: Auto-commit after spec clarification
     condition: null
   after_plan:
+  - extension: qe
+    command: speckit.qe.testdesign
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.qe.testdesign?
+    description: Design test cases from the spec after the plan (qestack test-case-designer)
+    condition: null
+  - extension: qe
+    command: speckit.qe.testreview
+    enabled: true
+    optional: false
+    priority: 2
+    prompt: Execute speckit.qe.testreview?
+    description: Review the test cases with independent qestack reviewers and fix the findings
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true

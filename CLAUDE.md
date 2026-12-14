@@ -14,6 +14,12 @@ This project uses Spec Kit. Do the steps in this order for each feature:
 `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
 `/speckit-analyze` → `/speckit-implement`.
 
+- The plan phase includes test design (local `qe` extension, `.specify/extensions/qe/`). After
+  `/speckit-plan`, the hooks run `/speckit-qe-testdesign` (writes `test-cases.md`, each case on
+  a test pyramid layer) and `/speckit-qe-testreview` (independent qestack reviewers, writes
+  `test-case-review.md`). `/speckit-tasks` starts only when the review verdict is ACCEPT, and
+  its test tasks cite the `TC-NNN` IDs.
+
 - Do not write application code for a feature that has no approved spec and plan.
 - When behavior changes, change the spec first.
 - The git extension creates one branch for each feature (`NNN-short-name`).
