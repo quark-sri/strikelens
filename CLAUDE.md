@@ -1,0 +1,34 @@
+# StrikeLens — Guidance for Claude Code
+
+## Read first
+
+1. `.specify/memory/constitution.md` — the rules. They have priority over this file.
+2. `docs/ROADMAP.md` — the vision, the 12 specifications and the phases.
+3. `docs/TECH_NOTES.md` — technology preferences for `/speckit-plan`.
+4. `.specify/feature.json` — the active feature folder, when one exists.
+
+## Workflow
+
+This project uses Spec Kit. Do the steps in this order for each feature:
+`/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
+`/speckit-analyze` → `/speckit-implement`.
+
+- Do not write application code for a feature that has no approved spec and plan.
+- When behavior changes, change the spec first.
+- The git extension creates one branch for each feature (`NNN-short-name`).
+
+## Writing standard
+
+Write all documents, code comments and chat replies in Simplified Technical English (STE):
+short sentences, common words, active voice, one idea in each sentence, the same term for the
+same thing.
+
+## Safety rules (summary of the constitution)
+
+- Options: analysis and backtests only. No options orders.
+- Stock orders start in paper mode. Live mode needs a config setting AND a human
+  confirmation flag.
+- Each order intent goes through the risk engine and is saved before it goes to a broker.
+- AI output is advice only. It never creates an order.
+- Tests never call real external services.
+- No secrets in the repository. Use `.env` (ignored by git).
