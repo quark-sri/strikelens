@@ -6,6 +6,7 @@
 2. `docs/ROADMAP.md` — the vision, the 12 specifications and the phases.
 3. `docs/TECH_NOTES.md` — technology preferences for `/speckit-plan`.
 4. `.specify/feature.json` — the active feature folder, when one exists.
+5. `docs/HANDOFF.md` — the current status, the decisions and the next steps.
 
 ## Workflow
 
