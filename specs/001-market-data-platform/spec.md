@@ -36,6 +36,31 @@ any symbol."
 - **Backfill**: the first load of the full price history.
 - **Refresh**: a later load that adds only data that the system does not have yet.
 
+## Clarifications
+
+### Session 2026-12-15
+
+- Q: Which data source must the platform use for the 10 years of daily bars? → A: Free
+  sources only. One free broker data feed is the primary source. One free source is the
+  fallback and the cross-check. Data for delisted stocks can be limited.
+- Q: Free sources do not give the full history of Russell 1000 members. How must the platform
+  get past index membership for each index? → A: Full 10-year history for the S&P 500 and the
+  Nasdaq 100 from public change lists. The Russell 1000 starts from today's snapshot, and the
+  system keeps a snapshot at each membership refresh. Russell 1000 dates before the first
+  snapshot show the survivorship bias warning.
+- Q: When another feature asks for daily prices and does not say which kind it wants, which
+  prices must the platform give? → A: No default. Each request must name the kind (raw,
+  split-adjusted, or adjusted for splits and dividends). The system rejects a request with no
+  kind.
+- Q: What must the platform do when a stock moves by a large amount in one day and no corporate
+  action explains the move? → A: Mark each daily move larger than 25% (configurable). Compare it
+  with the fallback source. Accept the bar with a note when the fallback agrees. Put the bar in
+  quarantine when the fallback disagrees or has no data.
+- Q: When today's refresh fails or is not complete, and another feature asks for prices, what
+  must the platform do? → A: Give the last clean data. Each answer states the last complete
+  session date and a "stale" flag when that date is earlier than the last session the market
+  closed.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Load and keep clean daily history (Priority: P1)
@@ -66,6 +91,8 @@ dividends give correct adjusted prices, and that each bar has a source and a ret
    time the system got it, in UTC.
 5. **Given** a backfill that stops before it is complete, **When** the owner starts it again,
    **Then** the system continues from where it stopped and does not make duplicate bars.
+6. **Given** a request for daily bars that does not name the price adjustment, **When** a
+   feature sends it, **Then** the system rejects it and names the three allowed adjustments.
 
 ---
 
@@ -106,7 +133,8 @@ with a reason. Other features use only data that passed the checks.
 requires quarantine. This story is necessary for the phase 1 milestone ("clean" history).
 
 **Independent Test**: Load recorded data that contains known defects (a missing session, a
-repeated price, a negative price, a high below the low, a 60% one-day drop with no split). Check
+repeated price, a negative price, a high below the low, a 60% one-day drop with no split that
+the fallback source does not show). Check
 that the system finds each defect, puts it in quarantine with the correct reason, and does not
 give it to other features.
 
@@ -120,13 +148,17 @@ give it to other features.
 3. **Given** a symbol whose close did not change and whose volume was zero for 5 or more
    sessions in sequence, **When** the quality checks run, **Then** the system marks the data as
    stale.
-4. **Given** a one-day price change larger than the configured limit, and no corporate action on
-   that day, **When** the quality checks run, **Then** the system puts the bar in quarantine with
-   the reason "unexplained large move".
-5. **Given** a bar in quarantine, **When** another feature asks for price history, **Then** the
+4. **Given** a one-day price change larger than the configured limit (default 25%), no corporate
+   action on that day, and a fallback source that disagrees or has no bar, **When** the quality
+   checks run, **Then** the system puts the bar in quarantine with the reason "unexplained large
+   move".
+5. **Given** the same large move, and a fallback source that shows the same move within the
+   configured tolerance, **When** the quality checks run, **Then** the system accepts the bar and
+   records the note "large move confirmed by fallback source".
+6. **Given** a bar in quarantine, **When** another feature asks for price history, **Then** the
    system does not give that bar, and it tells the feature that a bar is missing because of
    quarantine.
-6. **Given** a bar in quarantine, **When** the owner reviews it and accepts it or replaces it
+7. **Given** a bar in quarantine, **When** the owner reviews it and accepts it or replaces it
    with corrected data, **Then** the system records the decision, who made it and when.
 
 ---
@@ -177,7 +209,8 @@ for the members on dates before and after each change. Check the answers.
 1. **Given** a stock that joined the S&P 500 on a known date, **When** a feature asks for the
    members on the day before that date, **Then** the answer does not include the stock.
 2. **Given** a stock that was removed from an index and then delisted, **When** a feature asks
-   for its price history, **Then** the system gives the history up to the last trading day.
+   for its price history, **Then** the system gives the history up to the last trading day when
+   a source has it, or it reports "history not available" with a survivorship bias warning.
 3. **Given** a data set for which the full membership history is not available, **When** a
    feature uses it, **Then** the system shows a survivorship bias warning.
 4. **Given** a company that changed its ticker symbol, **When** a feature asks for its history
@@ -247,8 +280,10 @@ checks run.
   the vendor gives no adjustment factor, the system flags the day for review.
 - Two vendors give different prices for the same bar. The system uses the configured primary
   source and records the difference.
-- The vendor is not available or reaches its rate limit. The refresh stops for that vendor,
-  records the failure, and tries again later. It does not write partial or empty bars.
+- The primary vendor is not available or reaches its rate limit. The refresh uses the fallback
+  source (FR-021b). When both sources fail, the refresh records the failure and tries again
+  later. It does not write partial or empty bars. Requests get the last clean data with the
+  "stale" flag (FR-032b).
 - A refresh runs before the session closes. The system does not store a bar for a session that
   is not complete.
 - An early close falls on a day of daylight saving time change. The calendar gives the correct
@@ -277,13 +312,15 @@ checks run.
 - **FR-004**: The system MUST store 10 years of daily bars for each symbol in the universe, or
   from the listing date when it is later.
 - **FR-005**: The system MUST keep raw prices and MUST be able to give adjusted prices for splits
-  only, or for splits and dividends.
+  only, or for splits and dividends. There is no default adjustment (FR-032a).
 - **FR-006**: The system MUST store prices as exact values. Money values MUST be whole cents or an
   exact decimal type. Floating point values MUST NOT be used for stored prices.
 - **FR-007**: The system MUST store corporate actions (splits, reverse splits, cash dividends,
   special dividends, spin-offs, ticker changes, delistings) with their effective dates.
 - **FR-008**: The system MUST keep price history for symbols that were delisted or that left the
-  universe.
+  universe, when a source gives it. When no source gives the history of a delisted symbol, the
+  system MUST record the symbol as "history not available" and MUST show the survivorship bias
+  warning (FR-015) for periods that include it.
 - **FR-009**: The system MUST store intraday bars (5-minute and 1-hour) for symbols on the
   watchlist, for the regular session only.
 
@@ -301,10 +338,17 @@ checks run.
 
 - **FR-013**: The system MUST keep the history of index membership (additions and removals with
   dates) for the S&P 500, the Nasdaq 100 and the Russell 1000.
+- **FR-013a**: For the S&P 500 and the Nasdaq 100, the system MUST build 10 years of membership
+  history from public lists of index changes.
+- **FR-013b**: For the Russell 1000, the system MUST start from a snapshot of today's members. It
+  MUST save a new dated snapshot each time it refreshes membership, so the history grows from the
+  first snapshot.
+- **FR-013c**: The system MUST record, for each index, the first date of full membership history.
 - **FR-014**: The system MUST answer "which symbols were members of index X on date D?" with the
   members on that date.
-- **FR-015**: The system MUST show a survivorship bias warning when a requested period has no
-  full membership history.
+- **FR-015**: The system MUST show a survivorship bias warning when a requested period starts
+  before the first date of full membership history of that index (FR-013c). For the Russell
+  1000, this includes all dates before the first snapshot.
 
 **Refresh**
 
@@ -316,6 +360,13 @@ checks run.
 - **FR-020**: When a vendor corrects a past value, the system MUST keep the old value and the new
   value, and MUST record the time of the change.
 - **FR-021**: The system MUST obey the rate limits and terms of use of each data vendor.
+- **FR-021a**: The system MUST use free data sources only in this spec. One configured source is
+  the primary source. One configured source is the fallback source.
+- **FR-021b**: When the primary source fails or has no bar for a session, the system MUST use the
+  fallback source and MUST record which source gave the bar.
+- **FR-021c**: The system MUST compare the close of the primary source with the fallback source
+  for a configured sample of symbols after each refresh. When the difference is larger than a
+  configured limit, the system MUST record the difference for review.
 
 **Provenance**
 
@@ -331,6 +382,11 @@ checks run.
   non-positive prices, invalid OHLC values (for example a high below the low), negative volume,
   bars on days the market was closed, time stamps without a time zone, and large one-day moves
   that have no corporate action.
+- **FR-025a**: For a one-day move larger than the configured limit (default 25%) with no
+  corporate action, the system MUST compare the bar with the fallback source. When the fallback
+  source shows the same move within a configured tolerance, the system MUST accept the bar and
+  record the note "large move confirmed by fallback source". When the fallback source disagrees
+  or has no bar, the system MUST put the bar in quarantine.
 - **FR-026**: The limits for the checks (for example the size of a large move and the number of
   sessions for stale data) MUST come from configuration.
 - **FR-027**: The system MUST put data that fails a check in quarantine, with the name of the
@@ -352,6 +408,14 @@ checks run.
 
 - **FR-032**: The system MUST give other features one way to get daily bars, intraday bars,
   corporate actions, calendar sessions and point-in-time members.
+- **FR-032a**: Each request for bars MUST name the price adjustment: raw, split-adjusted, or
+  adjusted for splits and dividends. The system MUST reject a request that does not name it,
+  with an error that states the three allowed values. The answer MUST state the adjustment that
+  it uses.
+- **FR-032b**: When a refresh failed or is not complete, the system MUST still answer requests
+  with the last clean data. Each answer MUST state the last complete session date for the data
+  it gives. The answer MUST carry a "stale" flag when that date is earlier than the last session
+  that the market closed, by the calendar.
 - **FR-033**: A request for data "as of" a past date MUST NOT return information that was not
   available on that date (point-in-time rule).
 - **FR-034**: Each data vendor MUST be behind its own replaceable interface, so that the vendor
@@ -397,20 +461,23 @@ checks run.
   the correct reason. Other features get 0 quarantined records.
 - **SC-007**: The owner gets the status of any symbol in less than 2 seconds.
 - **SC-008**: 100% of stored records show a source and a retrieval time.
+- **SC-008a**: After a failed refresh, 100% of answers for the affected symbols carry the
+  "stale" flag and the last complete session date. 0 answers are blocked.
 - **SC-009**: For a test sample of index changes, the point-in-time member list is correct on
   100% of the dates before and after each change.
 
 ## Assumptions
 
-- **D1 (data source)**: The platform uses free data sources first. Paid sources can be added
-  later through the vendor interface. This is the roadmap default; confirm it in
-  `/speckit-clarify`.
+- **D1 (data source)**: Closed on 2026-12-15. The platform uses free data sources only (see
+  Clarifications and FR-021a). A paid source is not part of this spec. A later spec change can add
+  one through the vendor interface (FR-034).
 - **D2 (universe size)**: The universe is the Russell 1000, the S&P 500, the Nasdaq 100 and about
   50 sector and asset ETFs (about 1,100 symbols). The Russell 3000 comes later.
 - **D3 (intraday data)**: Daily data comes first. Intraday bars are only for a watchlist of up to
   50 symbols. Intraday history depth is what the free source gives (usually 30 to 60 days).
-- Free sources may not give full point-in-time membership for the Russell 1000 for all 10 years.
-  Where history is not complete, the system shows the survivorship bias warning (FR-015).
+- Point-in-time membership is complete for 10 years for the S&P 500 and the Nasdaq 100 only.
+  Russell 1000 history starts at the first snapshot (FR-013b). Before that date, the system shows
+  the survivorship bias warning (FR-015).
 - Extended-hours (pre-market and after-hours) bars are out of scope for this spec.
 - Options data is out of scope. Spec 006 covers it.
 - Fundamental data and filings are out of scope. Spec 004 covers them.
