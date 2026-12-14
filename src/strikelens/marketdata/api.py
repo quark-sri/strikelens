@@ -39,6 +39,7 @@ __all__ = [
     "get_daily_bars",
     "is_session",
     "last_closed_session",
+    "select_actions",
     "session_open_close",
     "sessions",
     "use_reader",
@@ -59,6 +60,23 @@ READABLE = ("clean", "confirmed_large_move", "accepted_by_owner")
 def _check_range(start: date, end: date) -> None:
     if start > end:
         raise InvalidRequestError(f"start {start} is after end {end}")
+
+
+def select_actions(
+    symbol: str, rows: Sequence[tuple[int, AdjAction]], quarantined: set[int]
+) -> tuple[list[AdjAction], Notice | None]:
+    """Leave out the quarantined actions, and name them in a notice (FR-028a, Q38)."""
+    used = [a for action_id, a in rows if action_id not in quarantined]
+    left_out = tuple(a.ex_date for action_id, a in rows if action_id in quarantined)
+    if not left_out:
+        return used, None
+    notice = Notice(
+        NoticeCode.QUARANTINED_ACTION,
+        f"{symbol}: a quarantined corporate action is not in the adjustment",
+        symbols=(symbol,),
+        dates=left_out,
+    )
+    return used, notice
 
 
 class CalendarReader:
@@ -145,13 +163,19 @@ class MarketDataReader(CalendarReader):
                             "retrieved_at": old_at,
                             "quality_status": old.get("quality_status", "clean"),
                         }
+            if values is not None and values["quality_status"] == "accepted_by_owner":
+                decided_at = self.repo.bar_decided_at(sid, day)
+                if decided_at is not None and decided_at > as_of:
+                    values["quality_status"] = "quarantined"  # not yet accepted at as_of
             if values is not None:
                 values["session_date"] = day
                 out.append(values)
         return out
 
-    def _actions_at(self, sid: int, as_of: datetime) -> tuple[list[AdjAction], list[date]]:
-        """Known actions for the adjustment, and the ex-dates of quarantined actions."""
+    def _actions_at(
+        self, symbol: str, sid: int, as_of: datetime
+    ) -> tuple[list[AdjAction], Notice | None]:
+        """Known actions for the adjustment, without the quarantined ones (Rule 4, Rule 5b)."""
         quarantined = {
             int(from_json(r[0])["action_id"])
             for r in self.store.query(
@@ -160,29 +184,24 @@ class MarketDataReader(CalendarReader):
                 [sid],
             )
         }
-        used: list[AdjAction] = []
-        left_out: list[date] = []
+        rows: list[tuple[int, AdjAction]] = []
         for action_id, kind, ex, s_from, s_to, cash, known_at in self.store.query(
             "SELECT action_id, action_type, ex_date, split_from, split_to, cash_amount, known_at "
             "FROM corporate_action WHERE sid = ? AND known_at <= ? ORDER BY ex_date",
             [sid, as_of],
         ):
-            if int(action_id) in quarantined:
-                left_out.append(ex)
-                continue
             ex_open = self.calendar.open_close_utc(ex)[0] if self.calendar.is_session(ex) else None
-            used.append(
-                AdjAction(
-                    kind,
-                    ex,
-                    split_from=s_from,
-                    split_to=s_to,
-                    cash_amount=Decimal(cash) if cash is not None else None,
-                    known_at=known_at,
-                    ex_open_utc=ex_open,
-                )
+            action = AdjAction(
+                kind,
+                ex,
+                split_from=s_from,
+                split_to=s_to,
+                cash_amount=Decimal(cash) if cash is not None else None,
+                known_at=known_at,
+                ex_open_utc=ex_open,
             )
-        return used, left_out
+            rows.append((int(action_id), action))
+        return select_actions(symbol, rows, quarantined)
 
     def _prev_closes(
         self, sid: int, actions: Sequence[AdjAction], as_of: datetime
@@ -257,18 +276,11 @@ class MarketDataReader(CalendarReader):
                         dates=tuple(held),
                     )
                 )
-            actions, left_out = (
-                self._actions_at(sid, moment) if adj is not Adjustment.RAW else ([], [])
-            )
-            if left_out:
-                notices.append(
-                    Notice(
-                        NoticeCode.QUARANTINED_ACTION,
-                        f"{ticker}: a quarantined corporate action is not in the adjustment",
-                        symbols=(ticker,),
-                        dates=tuple(left_out),
-                    )
-                )
+            actions: list[AdjAction] = []
+            if adj is not Adjustment.RAW:
+                actions, action_notice = self._actions_at(ticker, sid, moment)
+                if action_notice is not None:
+                    notices.append(action_notice)
             price_bars = [
                 PriceBar(r["session_date"], r["open"], r["high"], r["low"], r["close"], r["volume"])
                 for r in readable

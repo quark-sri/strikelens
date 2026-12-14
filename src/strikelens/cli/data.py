@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from strikelens.cli.context import ExitCode, emit, fail, get_context
+from strikelens.cli.context import AppContext, ExitCode, emit, fail, get_context
 from strikelens.config.marketdata import config_version
 from strikelens.core.logging import bind_run, get_logger, unbind_run
-from strikelens.core.timeutil import to_eastern
+from strikelens.core.timeutil import format_eastern, to_eastern
+from strikelens.marketdata.domain import InvalidRequestError
 from strikelens.marketdata.ingest.backfill import (
     IngestContext,
     ResumeConfigChangedError,
+    last_closed_session,
     run_backfill,
 )
-from strikelens.marketdata.store.repositories import Repository
+from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
+from strikelens.marketdata.quality.quarantine import Quarantine
+from strikelens.marketdata.store.repositories import Repository, RunResult
 
 data_app = typer.Typer(help="Market data commands.", no_args_is_help=True)
 log = get_logger(__name__)
@@ -137,3 +144,147 @@ def refresh(ctx: typer.Context) -> None:
     """Add new sessions and corporate actions (FR-017). Implemented in US4 (T075)."""
     get_context(ctx).config()  # the configuration check comes first (TC-004)
     fail(ExitCode.FAILED, "refresh is not implemented yet (tasks T072 to T075)")
+
+
+# --- quality checks and quarantine (FR-024, FR-029) ---------------------------------------------
+
+
+def _user(app: AppContext) -> str:
+    """The owner name from the environment (contracts/cli.md)."""
+    return app.env.get("STRIKELENS_USER") or app.env.get("USER") or "unknown"
+
+
+@data_app.command("check")
+def check(
+    ctx: typer.Context,
+    symbols: Annotated[
+        str | None, typer.Option("--symbols", help="Comma-separated tickers.")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Run the quality checks again on stored data (FR-024). It calls no vendor."""
+    app = get_context(ctx)
+    config = app.config()
+    calendar = app.get_calendar()
+    with app.writer_store() as store:
+        repo = Repository(store)
+        run_id = repo.start_run("quality", config_version(config))
+        bind_run(run_id)
+        counts = dict.fromkeys(("added", "changed", "quarantined", "gaps"), 0)
+        last = last_closed_session(calendar, app.clock.now())
+        wanted = {s.strip().upper() for s in symbols.split(",")} if symbols else None
+        with store.transaction():
+            for security in repo.securities():
+                ticker = repo.ticker_of(security.sid)
+                if ticker is None or (wanted is not None and ticker not in wanted):
+                    continue
+                first_row = store.one(
+                    "SELECT min(session_date) FROM daily_bar WHERE sid = ?", [security.sid]
+                )
+                if first_row is None or first_row[0] is None:
+                    continue
+                sessions = [s.day for s in calendar.sessions(first_row[0], last)]
+                run_checks(
+                    repo,
+                    config,
+                    CheckScope(run_id, {ticker: security.sid}, sessions, large_moves=False),
+                    counts,
+                )
+        result: RunResult = "partial" if counts["gaps"] or counts["quarantined"] else "succeeded"
+        repo.finish_run(run_id, result, counts=counts, data_date=last)
+    log.info("check_finished", result=result, counts=counts)
+    unbind_run()
+    lines = [f"Run      {run_id}", f"Result   {result}"]
+    lines += [f"{k:<14}{v}" for k, v in counts.items()]
+    emit(as_json, {"run_id": run_id, "result": result, "counts": counts}, lines)
+    raise typer.Exit(int(RESULT_EXIT[result]))
+
+
+quarantine_app = typer.Typer(help="Quality items and owner decisions.", no_args_is_help=True)
+data_app.add_typer(quarantine_app, name="quarantine")
+
+
+@quarantine_app.command("list")
+def quarantine_list(
+    ctx: typer.Context,
+    open_only: Annotated[bool, typer.Option("--open", help="Only open items.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """List quality items with their check, reason and values."""
+    app = get_context(ctx)
+    app.config()
+    with app.writer_store() as store:
+        repo = Repository(store)
+        items = [
+            {
+                "item_id": i["item_id"],
+                "symbol": repo.ticker_of(int(i["sid"])) if i["sid"] is not None else None,
+                "target": i["target"],
+                "target_key": i["target_key"],
+                "check": i["check_name"],
+                "severity": i["severity"],
+                "reason": i["reason"],
+                "values": i["values"],
+                "status": i["status"],
+                "found_at": i["found_at"],
+            }
+            for i in repo.items(open_only=open_only)
+        ]
+    lines = [
+        f"{i['item_id']:>5}  {i['symbol'] or '-':<8} {i['status']:<9} {i['severity']:<10} "
+        f"{i['reason']}  {json.dumps(i['target_key'])}  found {format_eastern(i['found_at'])}"
+        for i in items
+    ] or ["no items"]
+    emit(as_json, {"items": items}, lines)
+
+
+@quarantine_app.command("accept")
+def quarantine_accept(
+    ctx: typer.Context,
+    item_id: Annotated[int, typer.Argument(help="The item ID.")],
+    note: Annotated[str, typer.Option("--note", help="Why the data is right.")],
+) -> None:
+    """Accept a quarantined record (FR-029). The note is required."""
+    app = get_context(ctx)
+    app.config()
+    with app.writer_store() as store:
+        try:
+            Quarantine(Repository(store)).accept(item_id, user=_user(app), note=note)
+        except InvalidRequestError as exc:
+            fail(ExitCode.FAILED, f"accept failed: {exc}")
+    emit(False, {}, [f"item {item_id} accepted by {_user(app)}"])
+
+
+@quarantine_app.command("replace")
+def quarantine_replace(
+    ctx: typer.Context,
+    item_id: Annotated[int, typer.Argument(help="The item ID.")],
+    file: Annotated[
+        Path,
+        typer.Option(
+            "--file", exists=True, dir_okay=False, help="JSON with open, high, low, close, volume."
+        ),
+    ],
+    note: Annotated[str, typer.Option("--note", help="Where the corrected values come from.")],
+) -> None:
+    """Replace a quarantined bar with corrected values (FR-029). The old values are kept."""
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"), parse_float=Decimal)
+        prices = tuple(Decimal(str(data[k])) for k in ("open", "high", "low", "close"))
+        volume = int(data["volume"])
+    except (ValueError, KeyError) as exc:
+        raise typer.BadParameter(f"{file} must hold open, high, low, close and volume") from exc
+    app = get_context(ctx)
+    app.config()
+    with app.writer_store() as store:
+        try:
+            Quarantine(Repository(store)).replace(
+                item_id,
+                user=_user(app),
+                note=note,
+                prices=prices,  # type: ignore[arg-type]
+                volume=volume,
+            )
+        except InvalidRequestError as exc:
+            fail(ExitCode.FAILED, f"replace failed: {exc}")
+    emit(False, {}, [f"item {item_id} replaced by {_user(app)}"])

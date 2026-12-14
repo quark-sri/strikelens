@@ -119,9 +119,11 @@ class FakeDailyBarSource:
         calendar: TradingCalendar,
         fail: bool = False,
         fail_tickers: Sequence[str] = (),
+        findings: Sequence[SourceFinding] = (),
     ) -> None:
         self.name = name
         self._bars = list(bars)
+        self._pending = list(findings)  # vendor findings, given once on the first fetch
         self._clock = clock
         self._calendar = calendar
         self.fail = fail
@@ -135,6 +137,8 @@ class FakeDailyBarSource:
     def daily_bars(self, tickers: Sequence[str], start: date, end: date) -> Iterator[RawBar]:
         self.requests.append((tuple(tickers), start, end))
         wanted = {t.upper() for t in tickers}
+        self._findings.extend(f for f in self._pending if f.ticker in wanted)
+        self._pending = [f for f in self._pending if f.ticker not in wanted]
         if self.fail or wanted & self.fail_tickers:
             raise SourceUnavailable(self.name, "fake failure")
         now = self._clock.now()

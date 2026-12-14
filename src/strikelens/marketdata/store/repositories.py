@@ -623,6 +623,59 @@ class Repository:
             out.append(item)
         return out
 
+    def get_item(self, item_id: int) -> dict[str, Any] | None:
+        cols = (
+            "item_id, sid, target, target_key, check_name, severity, reason, found_at, status, "
+            'run_id, decided_by, decided_at, decision_note, "values"'
+        )
+        row = self.store.one(f"SELECT {cols} FROM quality_item WHERE item_id = ?", [item_id])
+        if row is None:
+            return None
+        names = [c.strip().strip('"') for c in cols.split(",")]
+        item = dict(zip(names, row, strict=True))
+        item["target_key"] = from_json(item["target_key"])
+        item["values"] = from_json(item["values"])
+        return item
+
+    def items(self, *, open_only: bool = False) -> list[dict[str, Any]]:
+        where = "WHERE status = 'open'" if open_only else ""
+        ids = self.store.query(f"SELECT item_id FROM quality_item {where} ORDER BY item_id")
+        return [item for (i,) in ids if (item := self.get_item(int(i))) is not None]
+
+    def decide_item(
+        self, item_id: int, status: str, *, decided_by: str | None, note: str | None
+    ) -> None:
+        self.store.query(
+            "UPDATE quality_item SET status = ?, decided_by = ?, decided_at = ?, "
+            "decision_note = ? WHERE item_id = ?",
+            [status, decided_by, self.store.clock.now(), note, item_id],
+        )
+
+    def set_bar_status(self, sid: int, day: date, status: str, note: str | None = None) -> None:
+        self.store.query(
+            "UPDATE daily_bar SET quality_status = ?, quality_note = ? "
+            "WHERE sid = ? AND session_date = ?",
+            [status, note, sid, day],
+        )
+
+    def open_bar_quarantines(self, sid: int, day: date) -> int:
+        row = self.store.one(
+            "SELECT count(*) FROM quality_item WHERE sid = ? AND target = 'daily_bar' "
+            "AND severity = 'quarantine' AND status = 'open' "
+            "AND json_extract_string(target_key, '$.session_date') = ?",
+            [sid, day.isoformat()],
+        )
+        return int(row[0]) if row else 0
+
+    def bar_decided_at(self, sid: int, day: date) -> datetime | None:
+        """The time of the last owner accept for a bar (for "as of" reads, Rule 4)."""
+        row = self.store.one(
+            "SELECT max(decided_at) FROM quality_item WHERE sid = ? AND target = 'daily_bar' "
+            "AND status = 'accepted' AND json_extract_string(target_key, '$.session_date') = ?",
+            [sid, day.isoformat()],
+        )
+        return row[0] if row else None
+
 
 def _security(row: tuple[Any, ...]) -> SecurityRow:
     return SecurityRow(

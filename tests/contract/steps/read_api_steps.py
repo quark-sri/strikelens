@@ -13,6 +13,7 @@ from strikelens.calendar.xnys import XnysCalendar
 from strikelens.marketdata import api
 from strikelens.marketdata.api import MarketDataReader
 from strikelens.marketdata.domain import BarsResult
+from strikelens.marketdata.quality.quarantine import Quarantine
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository
 from tests.fakes import FakeClock
@@ -26,7 +27,7 @@ class ReadWorld:
     clock: FakeClock
     result: BarsResult | None = None
     error: Exception | None = None
-    sids: dict[str, int] = field(default_factory=dict)
+    sids: dict[str, int] = field(default_factory=dict)  # tickers, and item IDs as item:...
 
 
 @pytest.fixture
@@ -116,7 +117,6 @@ def _adjustment(read: ReadWorld, adj: str) -> None:
     assert read.result is not None and read.result.adjustment == adj
 
 
-@then(parsers.parse("I get the {ticker} bars"))
 def _got_bars(read: ReadWorld, ticker: str) -> None:
     assert read.result is not None
     sessions = [s.day for s in read.reader.calendar.sessions(D("2026-03-02"), D("2026-03-06"))]
@@ -128,3 +128,100 @@ def _notice(read: ReadWorld, code: str, symbols: str) -> None:
     assert read.result is not None
     match = [n for n in read.result.notices if n.code == code]
     assert match and match[0].symbols == tuple(_symbols(symbols))
+
+
+# --- quarantine in reads (TC-100, TC-169) ------------------------------------------------------
+
+
+def _quarantine_bar(read: ReadWorld, ticker: str, day: date, at: datetime) -> int:
+    repo = Repository(read.reader.store)
+    sid = read.sids.get(ticker) or repo.resolve_latest(ticker)
+    if sid is None:
+        sid = repo.ensure_security(
+            ticker,
+            security_type="stock",
+            name=ticker,
+            source="test",
+            retrieved_at=at,
+            valid_from=day,
+        )
+        read.sids[ticker] = sid
+    p = Decimal("10.0000")
+    repo.upsert_daily_bar(sid, day, (p, p, p, p), 1000, source="test", retrieved_at=at, run_id=None)
+    repo.set_bar_status(sid, day, "quarantined", "invalid OHLC values")
+    saved = read.clock.now()
+    read.clock.set(at)
+    item = repo.add_quality_item(
+        sid=sid,
+        target="daily_bar",
+        target_key={"session_date": day.isoformat()},
+        check_name="invalid_ohlc",
+        severity="quarantine",
+        reason="invalid OHLC values",
+        values={},
+        run_id=None,
+    )
+    read.clock.set(saved)
+    assert item is not None
+    return item
+
+
+@given(parsers.parse('the {ticker} bar of "{day}" is quarantined'))
+def _quarantined(read: ReadWorld, ticker: str, day: str) -> None:
+    _quarantine_bar(read, ticker, D(day), read.reader.calendar.open_close_utc(D(day))[1])
+
+
+@given(parsers.parse('the {ticker} bar of "{day}" was quarantined at "{at}"'))
+def _quarantined_at(read: ReadWorld, ticker: str, day: str, at: str) -> None:
+    read.sids[f"item:{ticker}:{day}"] = _quarantine_bar(read, ticker, D(day), _utc(at))
+
+
+@given(parsers.parse('the owner accepted it at "{at}"'))
+def _accepted_at(read: ReadWorld, at: str) -> None:
+    item_id = next(v for k, v in read.sids.items() if k.startswith("item:"))
+    saved = read.clock.now()
+    read.clock.set(_utc(at))
+    Quarantine(Repository(read.reader.store)).accept(item_id, user="owner1", note="ok")
+    read.clock.set(saved)
+
+
+def _utc(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+@when(
+    parsers.parse(
+        'I read the daily bars of {ticker} for "{day}" with adjustment "{adj}" as of "{as_of}"'
+    )
+)
+def _read_as_of(read: ReadWorld, ticker: str, day: str, adj: str, as_of: str) -> None:
+    _call(read, [ticker], D(day), D(day), adjustment=adj, as_of=_utc(as_of))
+
+
+@then(parsers.parse('I get bars for "{days}"'))
+def _bars_for(read: ReadWorld, days: str) -> None:
+    assert read.result is not None
+    assert [b.session_date for b in read.result.bars] == [D(d) for d in _symbols(days)]
+
+
+@then(parsers.parse('the only notice is "{code}" for symbols "{symbols}" and dates "{dates}"'))
+def _only_notice(read: ReadWorld, code: str, symbols: str, dates: str) -> None:
+    assert read.result is not None
+    assert [(n.code, n.symbols, n.dates) for n in read.result.notices] == [
+        (code, tuple(_symbols(symbols)), tuple(D(d) for d in _symbols(dates)))
+    ]
+
+
+@then(parsers.re(r"I get (?P<result>the bar|no bar and a QUARANTINED_GAP notice|the \w+ bars)$"))
+def _get(read: ReadWorld, result: str) -> None:
+    assert read.error is None, read.error
+    assert read.result is not None
+    if result == "the bar":
+        assert len(read.result.bars) == 1
+    elif result == "no bar and a QUARANTINED_GAP notice":
+        assert read.result.bars == ()
+        assert "QUARANTINED_GAP" in [n.code for n in read.result.notices]
+    elif result.startswith("the ") and result.endswith(" bars"):
+        _got_bars(read, result.removeprefix("the ").removesuffix(" bars"))
+    else:
+        raise AssertionError(f"unknown result {result!r}")

@@ -15,6 +15,7 @@ from typer.testing import CliRunner, Result
 
 from strikelens.cli import context as cli_context
 from strikelens.cli.main import app
+from tests.fakes import FakeClock
 
 
 @dataclass
@@ -68,13 +69,17 @@ def _no_db(world: CliWorld) -> None:
     assert not world.db_path.exists()
 
 
-@when(parsers.parse('I run "{command}"'))
-def _run(world: CliWorld, command: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def run_cli(
+    world: CliWorld, command: str, monkeypatch: pytest.MonkeyPatch, clock: FakeClock
+) -> None:
+    """Run a CLI command in the test process with the frozen clock and the test hooks."""
     args = shlex.split(command)
     if args and args[0] == "strikelens":
         args = args[1:]
 
     def hook(app_ctx: cli_context.AppContext) -> None:
+        app_ctx.clock = clock
+        app_ctx.env = {"USER": "owner1"}
         for h in world.hooks:
             h(app_ctx)
 
@@ -82,6 +87,11 @@ def _run(world: CliWorld, command: str, monkeypatch: pytest.MonkeyPatch) -> None
     world.result = CliRunner().invoke(
         app, ["--config", str(world.config_path), "--log-dir", str(world.tmp / "logs"), *args]
     )
+
+
+@when(parsers.parse('I run "{command}"'))
+def _run(world: CliWorld, command: str, monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> None:
+    run_cli(world, command, monkeypatch, clock)
 
 
 @then(parsers.parse("the exit code is {code:d}"))

@@ -18,6 +18,7 @@ from strikelens.marketdata.domain import (
     TickerPeriod,
 )
 from strikelens.marketdata.ingest.fallback import fetch_daily
+from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
 from strikelens.marketdata.ports import (
     AssetSource,
     CorporateActionSource,
@@ -28,10 +29,7 @@ from strikelens.marketdata.quality.checks import (
     Finding,
     action_review,
     bar_value_checks,
-    expected_sessions,
     finding,
-    gap_check,
-    history_status,
 )
 from strikelens.marketdata.store.repositories import DailyBarRow, Repository, RunResult
 
@@ -300,7 +298,13 @@ def _load_batch(
         elif outcome in ("added", "changed"):
             counts[outcome] += 1
 
+    vendor_reasons: dict[tuple[str, date], str] = {}
     for sf in fetched.findings:
+        if sf.check_name == "halted":  # a vendor reason for a missing session (EC-2)
+            day_text = sf.values.get("session_date")
+            if day_text:
+                vendor_reasons[(sf.ticker.upper(), date.fromisoformat(day_text))] = sf.reason
+            continue
         repo.add_quality_item(
             sid=sids.get(sf.ticker.upper()),
             target="daily_bar",
@@ -312,37 +316,34 @@ def _load_batch(
             run_id=run_id,
         )
 
+    new_split_ids: list[int] = []
     for action in actions:
         sid = sids.get(action.ticker.upper())
         if sid is not None:
-            _store_action(ctx, run_id, sid, action, counts)
+            action_id = _store_action(ctx, run_id, sid, action, counts)
+            if action_id is not None and action.action_type in ("split", "reverse_split"):
+                new_split_ids.append(action_id)
 
-    for ticker, sid in sids.items():
-        security = repo.get_security(sid)
-        assert security is not None
-        bar_days = repo.bar_days(sid, first, last_day)
-        gaps = gap_check(
-            sessions, bar_days, listed_on=security.listed_on, delisted_on=security.delisted_on
-        )
-        for g in gaps:
-            repo.add_quality_item(
-                sid=sid,
-                target="daily_bar",
-                target_key=g.target_key,
-                check_name=g.check_name,
-                severity=g.severity,
-                reason=g.reason,
-                values=g.values | {"ticker": ticker},
-                run_id=run_id,
-            )
-        counts["gaps"] += len(gaps)
-        expected = expected_sessions(sessions, security.listed_on, security.delisted_on)
-        repo.update_security(sid, history_status=history_status(expected, bar_days))
+    run_checks(
+        repo,
+        ctx.config,
+        CheckScope(
+            run_id=run_id,
+            sids=sids,
+            sessions=sessions,
+            vendor_reasons=vendor_reasons,
+            new_split_ids=new_split_ids,
+        ),
+        counts,
+        fallback=ctx.fallback,
+        fallback_actions=ctx.fallback_actions,
+    )
 
 
 def _store_action(
     ctx: IngestContext, run_id: str, sid: int, action: RawAction, counts: dict[str, int]
-) -> None:
+) -> int | None:
+    """Store one action. Return its ID when it is new."""
     repo = ctx.repo
     needs_review, findings = action_review(
         action.action_type, action.split_from, action.split_to, action.cash_amount
@@ -389,3 +390,4 @@ def _store_action(
         repo.update_security(sid, delisted_on=action.ex_date)
         if action.action_type == "delisting":
             repo.close_ticker_period(sid, action.ex_date + timedelta(days=1))
+    return action_id if created else None

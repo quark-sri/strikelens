@@ -34,6 +34,11 @@ def fetch_daily(
         return result
     start, end = min(sessions), max(sessions)
     wanted = set(sessions)
+
+    def in_range(bar: RawBar) -> bool:
+        # A bar on a closed day inside the range is kept, so the closed-day check sees it.
+        return bar.session_date is not None and start <= bar.session_date <= end
+
     got: list[RawBar] = []
     failed: list[str] = []
     # One request for all tickers. When it fails, ask for each ticker alone, so that one bad
@@ -42,7 +47,7 @@ def fetch_daily(
     while groups:
         group = groups.pop(0)
         try:
-            got.extend(b for b in primary.daily_bars(group, start, end) if b.session_date in wanted)
+            got.extend(b for b in primary.daily_bars(group, start, end) if in_range(b))
             result.findings.extend(primary.take_findings())
         except SourceUnavailable:
             if len(group) > 1:
