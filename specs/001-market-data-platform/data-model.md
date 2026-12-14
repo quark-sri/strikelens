@@ -27,7 +27,7 @@ One stock or ETF.
 | exchange | VARCHAR | Primary listing exchange code. |
 | listed_on | DATE | First session with a bar. Null until known. |
 | delisted_on | DATE | Last session. Null when it still trades. |
-| history_status | ENUM(`complete`, `partial`, `not_available`) | FR-008. |
+| history_status | ENUM(`complete`, `partial`, `not_available`) | FR-008. `complete`: the stored bars cover each session from max(window start, listing date) to the delisting date (or the last closed session). `partial`: some bars, but not all. `not_available`: no source gives a bar (FR-008a, Q34). |
 | external_ids | JSON | Vendor IDs, for example `{"alpaca": "..."}`. Used only by adapters. |
 | source, retrieved_at | | Provenance. |
 
@@ -53,8 +53,8 @@ One session of one security. Raw prices only (research R4).
 |-------|------|-------|
 | sid | INTEGER FK | PK part. |
 | session_date | DATE | PK part. Must be an XNYS session. |
-| open, high, low, close | DECIMAL(18,4) | > 0. low ≤ min(open, close) ≤ max(open, close) ≤ high. |
-| volume | BIGINT | ≥ 0. |
+| open, high, low, close | DECIMAL(18,4) | Not null. The price and OHLC rules are quality checks, not store constraints: a bad bar is stored with `quality_status = quarantined` (FR-027, Q11). |
+| volume | BIGINT | Not null. Negative volume is a quality check (Q11). |
 | source | VARCHAR | `alpaca` or the fallback code (FR-021b). |
 | retrieved_at | TIMESTAMPTZ | |
 | quality_status | ENUM(`clean`, `confirmed_large_move`, `quarantined`, `accepted_by_owner`) | |
@@ -165,7 +165,8 @@ State transitions:
 
 ```
 open ──owner accepts──► accepted   (bar quality_status → accepted_by_owner)
-open ──owner replaces─► replaced   (new bar written, old values → bar_revision)
+open ──owner replaces─► replaced   (new bar written with quality_status clean after it passes
+                                     the checks, old values → bar_revision) (Q28)
 open ──later run fixes─► closed    (for example a gap that the fallback fills)
 ```
 
@@ -183,7 +184,8 @@ One backfill, refresh or membership load (FR-023).
 | config_version | VARCHAR | Hash of the effective configuration. |
 | started_at, ended_at | TIMESTAMPTZ | |
 | result | ENUM(`running`, `succeeded`, `partial`, `failed`, `no_new_data`, `market_closed`) | |
-| counts | JSON | added, changed, quarantined, gaps, fallback_used. |
+| data_date | DATE | The last session that the run covers (constitution VI, Q24). |
+| counts | JSON | added (clean bars only), changed, quarantined, gaps, fallback_used (Q17). |
 | checkpoint | JSON | For backfill resume (FR-016): the last `sid` and date done. |
 | error | VARCHAR | Null when it succeeded. |
 
@@ -201,5 +203,7 @@ tables. See [contracts/config.md](./contracts/config.md).
   Only actions with `known_at ≤ as_of` count.
 - **Symbol status**: computed from `security`, `daily_bar`, `quality_item`, `ingestion_run`,
   `corporate_action` and `index_membership` (FR-030).
-- **Last complete session**: the latest `session_date` with a readable bar. The `STALE_DATA` notice
-  applies when it is earlier than the last closed XNYS session (FR-032b).
+- **Last complete session**: for one symbol, the latest `session_date` with a readable bar. For a
+  read of several symbols, the earliest of these dates over the symbols that are not delisted
+  (Q32). The `STALE_DATA` notice applies for each symbol whose date is earlier than the last
+  closed XNYS session (FR-032b).

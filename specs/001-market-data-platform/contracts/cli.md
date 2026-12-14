@@ -15,13 +15,16 @@ All times in reports are US Eastern time (FR-012).
 | 2 | The run failed. |
 | 3 | Configuration is not valid (constitution III). |
 | 4 | Another ingest job holds the lock. |
+| 64 | Usage error: a bad option or a missing argument, for example `--note` (Q23). |
 
 ## Commands
 
 ### `strikelens data backfill [--symbols AAPL,MSFT] [--from DATE] [--resume]`
 
 Loads the full window (default: 10 years from configuration) for the universe or for the given
-symbols. `--resume` continues from the checkpoint of the last unfinished backfill (FR-016).
+symbols. `--resume` continues from the checkpoint of the last unfinished backfill (FR-016). With
+no unfinished backfill it prints `nothing to resume` and exits 0. When the configuration version
+differs from the checkpoint, it prints the change and exits 3 (FR-016a, Q27).
 Prints the run ID and the counts.
 
 ### `strikelens data refresh [--intraday]`

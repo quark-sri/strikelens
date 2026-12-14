@@ -116,6 +116,30 @@ If the user input is not empty, use it as an extra focus for the reviewers.
 - **ESCALATE**: an open blocker or major finding remains after `max_rounds` rounds, or a spec
   issue blocks a case. The owner decides.
 
+## Gherkin format (overrides the output format below)
+
+- Write the cases as Gherkin in `<FEATURE_DIR>/features/<area>.feature`, one file for each area.
+  `test-cases.md` stays the index: conventions, pyramid, traceability, and the list of files.
+- Tag each scenario: `@TC-NNN`, the layer tag, the requirement tags (`@FR-NNN`, `@USn-ASm`), and
+  `@proposal-Qn` when it waits for a decision in `decisions.md`.
+- Put "Fails when" as a `#` comment under the scenario title. Put the source in the tags.
+- Use declarative steps in STE ("When I read the daily bars of AAA ..."), not code calls.
+- Use a Scenario Outline with an Examples table for boundary values and decision tables.
+- The api and ui scenarios run with pytest-bdd. Write their steps so that one step can serve
+  many scenarios.
+- These scenarios are high-level tests (plan phase). Do not design step definitions or test
+  code here. `/speckit-implement` designs the step definitions and the low-level tests. It may
+  change the step text, but not the meaning, the tags or the expected values.
+
+## Document layout (keep work small)
+
+- `test-cases.md` is a short index: conventions, pyramid, traceability, and a table of case files.
+- The cases are in `test-cases/<area>.md`, one file for each area, each under about 150 lines.
+  Read the index first, then only the area files that you need. Change only those files.
+- Open questions and owner decisions go only in `<FEATURE_DIR>/decisions.md` (one row each:
+  ID, question, proposal, changes, blocks, status). Other files refer to the ID ("Proposal (Qn)").
+- Do not copy text between files. Do not recount or re-measure what has not changed.
+
 ## Rules
 
 - Write in Simplified Technical English (constitution VIII).

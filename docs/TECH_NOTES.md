@@ -10,6 +10,8 @@
 - `pydantic` / `pydantic-settings` + YAML config + generated JSON Schemas
 - `structlog` JSON logging; `typer` CLI (`strikelens ...`)
 - `pytest`, `pytest-mock`, `respx`, `freezegun`, `hypothesis`; `ruff`; `mypy --strict` on `src/`
+- BDD: `pytest-bdd` (decided 2026-12-15) runs the `@api` and `@ui` Gherkin scenarios from
+  `specs/NNN/features/`. Not `behave`: one runner, one fixture system, one coverage setup.
 
 ## Data
 

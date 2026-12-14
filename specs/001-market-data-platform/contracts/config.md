@@ -19,8 +19,11 @@ store:
 
 history:
   daily_years: 10            # FR-004
-  intraday_days: 90          # FR-009, D3
-  intraday_intervals: [5m, 1h]
+  intraday_days: 90          # calendar days (FR-009, Q9)
+  intraday_intervals: [5m, 1h]  # 1h is built from 5m bars from the open (FR-009a, Q3)
+
+refresh:
+  recheck_sessions: 5        # sessions fetched again, counted back from the last stored session (FR-020a, Q20, Q36)
 
 universe:
   indexes: [SP500, NDX, R1000]        # FR-001

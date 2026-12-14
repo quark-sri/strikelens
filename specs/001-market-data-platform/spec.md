@@ -61,6 +61,17 @@ any symbol."
   session date and a "stale" flag when that date is earlier than the last session the market
   closed.
 
+### Session 2026-12-15 (test review decisions)
+
+Round 2 decisions Q32 to Q38 (proposals applied, owner may change them in decisions.md) changed
+FR-008a, FR-009a, FR-019a, FR-020a, FR-021d and FR-028a.
+
+The owner accepted all proposals in [decisions.md](./decisions.md) (Q1 to Q31). The
+requirements now use EARS. The decisions changed FR-004, FR-005a, FR-006a, FR-009a, FR-010a,
+FR-013b to FR-013f, FR-014, FR-015, FR-016a, FR-016b, FR-017, FR-017a, FR-019, FR-019a,
+FR-020a, FR-021d, FR-023, FR-024, FR-025 to FR-025d, FR-027 to FR-029, FR-031, FR-032a,
+FR-032b, FR-033 and two edge cases.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Load and keep clean daily history (Priority: P1)
@@ -286,10 +297,10 @@ checks run.
   "stale" flag (FR-032b).
 - A refresh runs before the session closes. The system does not store a bar for a session that
   is not complete.
-- An early close falls on a day of daylight saving time change. The calendar gives the correct
-  close time in UTC.
+- The first early close after a daylight saving time change. The calendar gives the correct
+  close time in UTC. (The clock changes on a Sunday, so no session falls on the change day.)
 - A symbol changes its ticker, or two companies merge. The history follows the company, not the
-  ticker text.
+  ticker text. After a merger, the surviving ticker shows only its own history.
 - An ETF is in the universe but has no index membership. Membership checks do not apply to it.
 - A vendor sends a bar with a time stamp that has no time zone. The system rejects the bar and
   records the reason.
@@ -298,128 +309,180 @@ checks run.
 
 ### Functional Requirements
 
+Each requirement uses one EARS pattern and "shall". "The system" is the market data platform.
+
 **Universe**
 
-- **FR-001**: The system MUST track a configured universe. The default universe is the members of
-  the Russell 1000, the S&P 500 and the Nasdaq 100, and a configured list of sector and asset ETFs.
-- **FR-002**: The universe definition, the ETF list and the watchlist MUST come from
-  configuration, not from code.
-- **FR-003**: The system MUST identify each security by a stable identifier that does not change
-  when the ticker changes.
+- **FR-001** (ubiquitous): The system shall track a configured universe. The default universe is
+  the members of the Russell 1000, the S&P 500 and the Nasdaq 100, and a configured list of sector
+  and asset ETFs.
+- **FR-002** (ubiquitous): The system shall read the universe definition, the ETF list and the
+  watchlist from configuration, not from code.
+- **FR-003** (ubiquitous): The system shall identify each security by a stable identifier that
+  does not change when the ticker changes.
 
 **Price history**
 
-- **FR-004**: The system MUST store 10 years of daily bars for each symbol in the universe, or
-  from the listing date when it is later.
-- **FR-005**: The system MUST keep raw prices and MUST be able to give adjusted prices for splits
-  only, or for splits and dividends. There is no default adjustment (FR-032a).
-- **FR-006**: The system MUST store prices as exact values. Money values MUST be whole cents or an
-  exact decimal type. Floating point values MUST NOT be used for stored prices.
-- **FR-007**: The system MUST store corporate actions (splits, reverse splits, cash dividends,
-  special dividends, spin-offs, ticker changes, delistings) with their effective dates.
-- **FR-008**: The system MUST keep price history for symbols that were delisted or that left the
-  universe, when a source gives it. When no source gives the history of a delisted symbol, the
-  system MUST record the symbol as "history not available" and MUST show the survivorship bias
-  warning (FR-015) for periods that include it.
-- **FR-009**: The system MUST store intraday bars (5-minute and 1-hour) for symbols on the
-  watchlist, for the regular session only.
+- **FR-004** (ubiquitous): The system shall store 10 years of daily bars for each symbol in the
+  universe. The history starts at the first session on or after the window start, or at the
+  listing date when it is later.
+- **FR-005** (ubiquitous): The system shall keep raw prices. It shall give adjusted prices for
+  splits only, or for splits and dividends. There is no default adjustment (FR-032a).
+- **FR-005a** (event-driven): When the system adjusts a price, it shall round the result to 6
+  decimal places, with half values rounded to the even digit.
+- **FR-006** (ubiquitous): The system shall store prices as exact decimal values. It shall not use
+  floating point values for stored prices.
+- **FR-006a** (unwanted behavior): If a vendor price has more than 4 decimal places, then the
+  system shall put the bar in quarantine with the reason "price has more than 4 decimals".
+- **FR-007** (ubiquitous): The system shall store corporate actions (splits, reverse splits, cash
+  dividends, special dividends, spin-offs, ticker changes, delistings and mergers) with their
+  effective dates.
+- **FR-008** (ubiquitous): The system shall keep the price history of symbols that were delisted
+  or that left the universe, when a source gives it.
+- **FR-008a** (unwanted behavior): If no source gives the history of a delisted symbol, then the
+  system shall record the symbol as "history not available", and each member read and each bar
+  read that includes the symbol shall say that its history is not available. The survivorship
+  bias warning follows FR-015.
+- **FR-009** (optional feature): Where a symbol is on the watchlist, the system shall store its
+  5-minute bars for the regular session only.
+- **FR-009a** (optional feature): Where a symbol is on the watchlist, the system shall build its
+  1-hour bars from its 5-minute bars, with each hour counted from the session open. If a 5-minute
+  bar of an hour is missing or in quarantine, then the system shall not build that 1-hour bar.
 
 **Calendar**
 
-- **FR-010**: The system MUST give the trading sessions of the NYSE, with the open and close time
-  of each session. This includes holidays, early closes, unplanned closures and daylight saving
-  time.
-- **FR-011**: All features MUST get session times from the calendar. No feature may assume a
-  fixed session time.
-- **FR-012**: The system MUST store all time stamps in UTC with a time zone. It MUST show time
-  stamps to the owner in US Eastern time.
+- **FR-010** (ubiquitous): The system shall give the trading sessions of the NYSE, with the open
+  and close time of each session. This includes holidays, early closes, unplanned closures and
+  daylight saving time.
+- **FR-010a** (ubiquitous): The system shall treat a session as closed from its close time,
+  inclusive.
+- **FR-011** (ubiquitous): Each feature shall get session times from the calendar. No feature
+  shall use a fixed session time.
+- **FR-012** (ubiquitous): The system shall store all time stamps in UTC with a time zone. It shall
+  show time stamps to the owner in US Eastern time.
 
 **Point-in-time membership**
 
-- **FR-013**: The system MUST keep the history of index membership (additions and removals with
-  dates) for the S&P 500, the Nasdaq 100 and the Russell 1000.
-- **FR-013a**: For the S&P 500 and the Nasdaq 100, the system MUST build 10 years of membership
-  history from public lists of index changes.
-- **FR-013b**: For the Russell 1000, the system MUST start from a snapshot of today's members. It
-  MUST save a new dated snapshot each time it refreshes membership, so the history grows from the
-  first snapshot.
-- **FR-013c**: The system MUST record, for each index, the first date of full membership history.
-- **FR-014**: The system MUST answer "which symbols were members of index X on date D?" with the
-  members on that date.
-- **FR-015**: The system MUST show a survivorship bias warning when a requested period starts
-  before the first date of full membership history of that index (FR-013c). For the Russell
-  1000, this includes all dates before the first snapshot.
+- **FR-013** (ubiquitous): The system shall keep the history of index membership (additions and
+  removals with dates) for the S&P 500, the Nasdaq 100 and the Russell 1000.
+- **FR-013a** (ubiquitous): For the S&P 500 and the Nasdaq 100, the system shall build 10 years of
+  membership history from public lists of index changes.
+- **FR-013b** (event-driven): When the system refreshes Russell 1000 membership, it shall save a
+  new dated snapshot, so that the history grows from the first snapshot.
+- **FR-013c** (ubiquitous): The system shall record, for each index, the first date of full
+  membership history.
+- **FR-013d** (unwanted behavior): If a change list is not consistent with the current members,
+  then the system shall stop the build, name the date and the ticker, and store nothing.
+- **FR-013e** (event-driven): When a change list gives a date that is not a session, the system
+  shall apply the change on the next session.
+- **FR-013f** (unwanted behavior): If a snapshot has a ticker that the system does not know, then
+  the system shall leave that ticker out and record a warning.
+- **FR-014** (event-driven): When a feature asks which symbols were members of an index on a date,
+  the system shall give the members on that date. A date that is not a session gives the members
+  of the last session before it.
+- **FR-015** (event-driven): When a feature asks for index members or a universe for a date before
+  the first date of full membership history of an index (FR-013c), the system shall give a
+  survivorship bias warning that names the index. For the Russell 1000, this includes all dates
+  before the first snapshot.
 
 **Refresh**
 
-- **FR-016**: The system MUST run a backfill that can stop and continue without duplicate data.
-- **FR-017**: The system MUST run a refresh that adds only sessions and corporate actions that it
-  does not have yet.
-- **FR-018**: A refresh that runs again for the same session MUST NOT change the stored data.
-- **FR-019**: The system MUST NOT store a bar for a session that is not complete.
-- **FR-020**: When a vendor corrects a past value, the system MUST keep the old value and the new
-  value, and MUST record the time of the change.
-- **FR-021**: The system MUST obey the rate limits and terms of use of each data vendor.
-- **FR-021a**: The system MUST use free data sources only in this spec. One configured source is
-  the primary source. One configured source is the fallback source.
-- **FR-021b**: When the primary source fails or has no bar for a session, the system MUST use the
-  fallback source and MUST record which source gave the bar.
-- **FR-021c**: The system MUST compare the close of the primary source with the fallback source
-  for a configured sample of symbols after each refresh. When the difference is larger than a
-  configured limit, the system MUST record the difference for review.
+- **FR-016** (event-driven): When a backfill stops, the system shall let it continue from its last
+  checkpoint without duplicate data.
+- **FR-016a** (unwanted behavior): If a backfill resume finds no stopped backfill, then the system
+  shall report "nothing to resume" and change nothing. If the configuration changed since the
+  checkpoint, then the system shall stop the resume and report the change.
+- **FR-016b** (unwanted behavior): If another ingest job is running, then the system shall not
+  start a second one.
+- **FR-017** (event-driven): When a refresh runs, the system shall add only the sessions and
+  corporate actions that it does not have yet, including sessions that an earlier refresh missed.
+- **FR-017a** (event-driven): When a refresh runs on a day with no session and no session is
+  missing, the system shall report "market closed", add nothing, and make no vendor request.
+- **FR-018** (event-driven): When a refresh runs again for the same session, the system shall not
+  change the stored data.
+- **FR-019** (state-driven): While a session or an intraday bar is not complete, the system shall
+  not store a bar for it.
+- **FR-019a** (ubiquitous): The system shall fetch a session only at or after its close plus the
+  configured vendor delay.
+- **FR-020** (event-driven): When a vendor corrects a past value, the system shall keep the old
+  value and the new value, and shall record the time of the change.
+- **FR-020a** (event-driven): When a refresh runs, the system shall fetch again a configured number
+  of recent sessions, to find vendor corrections. The count goes back from the last stored session.
+- **FR-021** (ubiquitous): The system shall obey the rate limits and terms of use of each data
+  vendor.
+- **FR-021a** (ubiquitous): The system shall use free data sources only in this spec. One
+  configured source is the primary source. One configured source is the fallback source.
+- **FR-021b** (unwanted behavior): If the primary source fails or has no bar for a session, then
+  the system shall use the fallback source and shall record which source gave the bar.
+- **FR-021c** (event-driven): When a refresh ends, the system shall compare the close of the
+  primary source with the fallback source for a configured sample of symbols.
+- **FR-021d** (unwanted behavior): If the difference is larger than the configured tolerance, then
+  the system shall record the difference for review. The difference is a percentage of the
+  primary close. A difference equal to the tolerance is inside it.
 
 **Provenance**
 
-- **FR-022**: Each stored bar, corporate action and membership record MUST record its source and
-  the time the system got it.
-- **FR-023**: Each backfill and refresh MUST record a run ID, the configuration version, the start
-  time, the end time, the result and the counts of added, changed and quarantined records.
+- **FR-022** (ubiquitous): The system shall record, for each stored bar, corporate action and
+  membership record, its source and the time the system got it.
+- **FR-023** (event-driven): When a backfill, refresh or check runs, the system shall record a run
+  ID, the configuration version, the data date, the start time, the end time, the result, and the
+  counts of added, changed and quarantined records.
 
 **Quality checks and quarantine**
 
-- **FR-024**: The system MUST run quality checks after each backfill and refresh.
-- **FR-025**: The quality checks MUST find at least: missing sessions (gaps), stale prices,
-  non-positive prices, invalid OHLC values (for example a high below the low), negative volume,
-  bars on days the market was closed, time stamps without a time zone, and large one-day moves
-  that have no corporate action.
-- **FR-025a**: For a one-day move larger than the configured limit (default 25%) with no
-  corporate action, the system MUST compare the bar with the fallback source. When the fallback
-  source shows the same move within a configured tolerance, the system MUST accept the bar and
-  record the note "large move confirmed by fallback source". When the fallback source disagrees
-  or has no bar, the system MUST put the bar in quarantine.
-- **FR-026**: The limits for the checks (for example the size of a large move and the number of
-  sessions for stale data) MUST come from configuration.
-- **FR-027**: The system MUST put data that fails a check in quarantine, with the name of the
-  check, the reason, the values and the time.
-- **FR-028**: Other features MUST NOT get data that is in quarantine. When a request includes a
-  bar in quarantine, the system MUST tell the caller.
-- **FR-029**: The owner MUST be able to accept or replace a quarantined record. The system MUST
-  record the decision, the person and the time.
+- **FR-024** (event-driven): When a backfill or refresh ends, the system shall run the quality
+  checks on daily and intraday bars.
+- **FR-025** (ubiquitous): The quality checks shall find at least: missing sessions (gaps), stale
+  prices, non-positive prices, invalid OHLC values (a high below the open, close or low; a low
+  above the open or close), negative volume, bars on days the market was closed, time stamps
+  without a time zone, and large one-day moves that no corporate action explains.
+- **FR-025a** (event-driven): When a one-day move is larger than the configured limit (default 25%)
+  and no corporate action explains it, the system shall compare the bar with the fallback source.
+  The move is measured from the previous close adjusted for the actions of that day. After a gap
+  or a quarantined bar, the base is the last readable close.
+- **FR-025b** (event-driven): When the fallback source shows the same move (its close and its
+  previous close) within the configured tolerance, the system shall accept the bar with the note
+  "large move confirmed by fallback source". A difference equal to the tolerance is inside it.
+- **FR-025c** (unwanted behavior): If the fallback source shows a different move or has no bar,
+  then the system shall put the bar in quarantine with the reason "unexplained large move".
+- **FR-025d** (unwanted behavior): If the primary source has a split and the fallback source has
+  no record of it, then the system shall record a warning for review.
+- **FR-026** (ubiquitous): The system shall read the limits of the checks (for example the size of
+  a large move and the number of sessions for a stale price) from configuration.
+- **FR-027** (unwanted behavior): If data fails a check, then the system shall keep it in
+  quarantine, with the name of the check, the reason, the values and the time.
+- **FR-028** (ubiquitous): The system shall not give quarantined data to other features.
+- **FR-028a** (event-driven): When a request includes a quarantined record (a bar or a corporate
+  action), the system shall tell the caller which records are left out.
+- **FR-029** (event-driven): When the owner accepts or replaces a quarantined record, the system
+  shall record the decision, the person, the time and a note. A replacement passes the same
+  checks as vendor data.
 
 **Data status**
 
-- **FR-030**: The owner MUST be able to see the status of any symbol: first and last bar date,
-  last refresh time, source, gaps, quarantine items with reasons, corporate actions and index
-  memberships.
-- **FR-031**: The owner MUST be able to see a summary of the whole universe: counts of current,
-  stale, gapped and quarantined symbols, and the result of the last run.
+- **FR-030** (event-driven): When the owner asks for the status of a symbol, the system shall show
+  the first and last bar date, the last refresh time, the source, gaps, quarantine items with
+  reasons, corporate actions and index memberships.
+- **FR-031** (event-driven): When the owner asks for a summary of the universe, the system shall
+  show the counts of current and stale symbols (by FR-032b), the counts of symbols with gaps,
+  with quarantine items and with stale prices, and the result of the last run.
 
 **Interface for other features**
 
-- **FR-032**: The system MUST give other features one way to get daily bars, intraday bars,
-  corporate actions, calendar sessions and point-in-time members.
-- **FR-032a**: Each request for bars MUST name the price adjustment: raw, split-adjusted, or
-  adjusted for splits and dividends. The system MUST reject a request that does not name it,
-  with an error that states the three allowed values. The answer MUST state the adjustment that
-  it uses.
-- **FR-032b**: When a refresh failed or is not complete, the system MUST still answer requests
-  with the last clean data. Each answer MUST state the last complete session date for the data
-  it gives. The answer MUST carry a "stale" flag when that date is earlier than the last session
-  that the market closed, by the calendar.
-- **FR-033**: A request for data "as of" a past date MUST NOT return information that was not
-  available on that date (point-in-time rule).
-- **FR-034**: Each data vendor MUST be behind its own replaceable interface, so that the vendor
-  can change and tests can use recorded data.
+- **FR-032** (ubiquitous): The system shall give other features one way to get daily bars,
+  intraday bars, corporate actions, calendar sessions and point-in-time members.
+- **FR-032a** (unwanted behavior): If a request for bars does not name the price adjustment (raw,
+  split-adjusted, or adjusted for splits and dividends), then the system shall reject it with an
+  error that states the three allowed values. The answer shall state the adjustment that it uses.
+- **FR-032b** (unwanted behavior): If a symbol's last readable session is earlier than the last
+  session that the market closed, and the request covers that session, then the system shall
+  still answer with the last clean data and shall add a "stale" flag that names the symbol. Each
+  answer states the last complete session date. A delisted symbol is not stale.
+- **FR-033** (ubiquitous): The system shall not return, for a request "as of" a past time,
+  information that was not available at that time. A corporate action counts only when it was
+  known and its ex-date session had opened at that time.
+- **FR-034** (ubiquitous): The system shall keep each data vendor behind its own replaceable
+  interface, so that the vendor can change and tests can use recorded data.
 
 ### Key Entities
 

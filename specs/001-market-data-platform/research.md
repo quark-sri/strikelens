@@ -80,7 +80,10 @@ inputs.
 - **Rationale**:
   - Raw data never changes when a new action arrives (FR-005, user story 4 scenario 3).
   - The "as of" rule (FR-033) is simple: use only actions known on or before the as-of date.
-  - Factors are exact `Decimal` values. Results are rounded to 6 decimal places.
+  - Factors are exact `Decimal` values. Results are rounded to 6 decimal places with
+    `ROUND_HALF_EVEN` (FR-005a, Q18).
+  - An action applies to an as-of read only when it is known and its ex-date session has opened
+    (FR-033, Q12).
 - **Alternatives considered**: store adjusted series (must be rewritten after each action, and
   as-of queries need old copies); use vendor-adjusted series (the method differs between
   vendors and cannot be checked).
@@ -121,6 +124,10 @@ inputs.
   name for each index come from configuration. A recorded copy goes into test fixtures.
 - **Alternatives considered**: paid constituent APIs (rejected by Q1); rebuild Russell history
   from reconstitution files (rejected by Q2).
+
+- **Open check (Q22)**: before the first real build, check the real member counts for the 10
+  years. If a period had more members (for example many dual-class shares), widen the bounds for
+  that period in configuration. The fixture tests keep 500–505 and 100–103.
 
 ## R7. Security identity
 
@@ -179,13 +186,24 @@ All values come from configuration (FR-026). Defaults:
 |-------|---------|
 | Stale data | close unchanged and volume 0 for 5 or more sessions in sequence |
 | Large move | absolute daily close-to-close change > 25% with no corporate action |
-| Large-move confirmation tolerance | fallback close within 1.0% of the primary close |
+| Large-move base | previous close adjusted for the actions of that day; after a gap or a quarantined bar, the last readable close (Q15) |
+| Large-move confirmation tolerance | the fallback move (close and previous close) within 1.0% of the primary close; equal to 1.0% is inside (Q1, Q16) |
 | Cross-check sample | 50 symbols (fixed list in configuration), tolerance 0.5% |
 | Invalid OHLC | high < max(open, close), low > min(open, close), or high < low |
 | Non-positive price | any of open, high, low, close ≤ 0 |
 | Negative volume | volume < 0 |
 | Closed-day bar | a bar on a date that is not an XNYS session |
 | Missing time zone | intraday time stamp with no offset |
+| Too many decimals | a vendor price with more than 4 decimal places (FR-006a, Q4) |
+| Split not confirmed | the fallback has no record of a primary split: warning (Q5) |
+
+Reason texts (one list, Q26): `gap` "missing session" (or the vendor reason, for example
+"halted"); `stale_price` "stale price"; `non_positive_price` "non-positive price"; `invalid_ohlc`
+"invalid OHLC values"; `negative_volume` "negative volume"; `closed_day_bar` "bar on a closed day";
+`missing_timezone` "time stamp has no time zone"; `too_many_decimals` "price has more than 4
+decimals"; `large_move` "unexplained large move"; `split_mismatch` "split ratio mismatch";
+`split_unconfirmed` "split not confirmed by fallback source"; `action_review` "corporate action
+needs review"; `cross_check` "sources differ".
 
 ## R12. Survivorship bias warning and "stale" flag in answers
 

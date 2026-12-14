@@ -48,3 +48,10 @@ review:
 output:
   test_cases: "test-cases.md"
   review: "test-case-review.md"
+
+# Test case format and the BDD runner for the api and ui layers.
+bdd:
+  format: gherkin
+  features_dir: "features"
+  runner: pytest-bdd          # decided 2026-12-15; not behave
+  automate_layers: [api, ui]
