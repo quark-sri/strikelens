@@ -5,14 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-import click
 import typer
+from typer._click.exceptions import UsageError  # typer vendors click
 
 from strikelens.cli.context import AppContext
 from strikelens.cli.data import data_app
 
 # contracts/cli.md: a usage error (a bad option or a missing argument) exits with code 64.
-click.exceptions.UsageError.exit_code = 64
+UsageError.exit_code = 64
 
 app = typer.Typer(
     name="strikelens",

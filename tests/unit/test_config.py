@@ -90,9 +90,7 @@ def test_percent_limits_greater_than_zero(
 
 @pytest.mark.tc("TC-007")
 @pytest.mark.parametrize(("count", "ok"), [(50, True), (51, False)])
-def test_watchlist_size_limit(
-    config_dict: dict[str, Any], count: int, ok: bool
-) -> None:
+def test_watchlist_size_limit(config_dict: dict[str, Any], count: int, ok: bool) -> None:
     data = set_path(config_dict, "universe.watchlist_max", 50)
     data = set_path(data, "universe.watchlist", [f"W{i:03d}" for i in range(count)])
     if ok:
@@ -105,9 +103,7 @@ def test_watchlist_size_limit(
 
 @pytest.mark.tc("TC-008")
 @pytest.mark.parametrize(("years", "ok"), [(0, False), (1, True), (20, True), (21, False)])
-def test_history_length_limits(
-    config_dict: dict[str, Any], years: int, ok: bool
-) -> None:
+def test_history_length_limits(config_dict: dict[str, Any], years: int, ok: bool) -> None:
     data = set_path(config_dict, "history.daily_years", years)
     if ok:
         assert load(data).history.daily_years == years

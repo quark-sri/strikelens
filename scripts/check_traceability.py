@@ -75,9 +75,7 @@ def read_tests(folder: Path) -> tuple[dict[str, list[str]], list[str]]:
                 where = f"{path.relative_to(ROOT)}::{node.name}"
                 if isinstance(node, ast.FunctionDef) and not marks:
                     parent_marked = any(
-                        isinstance(p, ast.ClassDef)
-                        and tc_marks(p)
-                        and node in ast.walk(p)
+                        isinstance(p, ast.ClassDef) and tc_marks(p) and node in ast.walk(p)
                         for p in ast.walk(tree)
                     )
                     if not parent_marked and not module_marks:

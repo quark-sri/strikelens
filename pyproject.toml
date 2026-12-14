@@ -44,6 +44,7 @@ packages = ["src/strikelens"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests", "scripts"]
+extend-exclude = ["specs", ".specify", "_bmad", ".claude", "*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "T20", "DTZ", "TID251"]
@@ -65,6 +66,7 @@ strict = true
 python_version = "3.12"
 mypy_path = "src"
 files = ["src", "tests/fakes.py"]
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["exchange_calendars.*", "pandas.*", "respx.*"]

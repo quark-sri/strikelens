@@ -5,12 +5,14 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from typing import TextIO
 
 import structlog
 
 
 def configure_logging(log_dir: Path | None = Path("logs"), level: int = logging.INFO) -> None:
     """Write JSON log lines to ``log_dir/strikelens.log``. With no folder, write to stderr."""
+    stream: TextIO
     if log_dir is not None:
         log_dir.mkdir(parents=True, exist_ok=True)
         stream = (log_dir / "strikelens.log").open("a", encoding="utf-8")

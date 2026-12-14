@@ -17,7 +17,9 @@ START = datetime(2026, 3, 10, 0, 0, tzinfo=UTC)
 
 def make_limiter(limits: list[tuple[int, timedelta]]) -> tuple[RateLimiter, FakeClock]:
     clock = FakeClock(START)
-    return RateLimiter(limits, clock=clock, sleep=lambda s: clock.advance(timedelta(seconds=s))), clock
+    return RateLimiter(
+        limits, clock=clock, sleep=lambda s: clock.advance(timedelta(seconds=s))
+    ), clock
 
 
 def max_in_window(grants: list[datetime], window: timedelta) -> int:

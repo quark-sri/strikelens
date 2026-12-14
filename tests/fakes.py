@@ -7,14 +7,28 @@ fakes act like the real adapters.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 from strikelens.core.clock import Clock
 from strikelens.core.errors import InvalidRequestError
 from strikelens.core.timeutil import EASTERN, require_aware
-from strikelens.marketdata.domain import Session
-from strikelens.marketdata.ports import TradingCalendar
+from strikelens.marketdata.domain import (
+    RawAction,
+    RawAsset,
+    RawBar,
+    Session,
+    SourceFinding,
+    SourceUnavailable,
+)
+from strikelens.marketdata.ports import (
+    AssetSource,
+    CorporateActionSource,
+    DailyBarSource,
+    IntradayBarSource,
+    TradingCalendar,
+)
 
 
 class FakeClock:
@@ -88,7 +102,111 @@ class FakeCalendar:
         return max(closed)
 
 
+class FakeDailyBarSource:
+    """Daily bars from a list, with the adapter rules of contracts/vendor-ports.md.
+
+    - Rule 4: no bar for a session whose close is after ``clock.now()``.
+    - Rule 2: each bar gets the source name and the time of the request.
+    - ``fail_tickers`` raise ``SourceUnavailable``, as an adapter does after its retries.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        bars: Sequence[RawBar],
+        *,
+        clock: FakeClock,
+        calendar: TradingCalendar,
+        fail: bool = False,
+        fail_tickers: Sequence[str] = (),
+    ) -> None:
+        self.name = name
+        self._bars = list(bars)
+        self._clock = clock
+        self._calendar = calendar
+        self.fail = fail
+        self.fail_tickers = set(fail_tickers)
+        self.requests: list[tuple[tuple[str, ...], date, date]] = []
+        self._findings: list[SourceFinding] = []
+
+    def add(self, *bars: RawBar) -> None:
+        self._bars.extend(bars)
+
+    def daily_bars(self, tickers: Sequence[str], start: date, end: date) -> Iterator[RawBar]:
+        self.requests.append((tuple(tickers), start, end))
+        wanted = {t.upper() for t in tickers}
+        if self.fail or wanted & self.fail_tickers:
+            raise SourceUnavailable(self.name, "fake failure")
+        now = self._clock.now()
+        for bar in self._bars:
+            day = bar.session_date
+            if bar.ticker not in wanted or day is None or not start <= day <= end:
+                continue
+            if self._calendar.is_session(day) and self._calendar.open_close_utc(day)[1] > now:
+                continue  # the session is not complete
+            yield replace(bar, source=self.name, retrieved_at=now)
+
+    def take_findings(self) -> list[SourceFinding]:
+        out, self._findings = self._findings, []
+        return out
+
+
+class FakeIntradayBarSource:
+    def __init__(self, name: str, bars: Sequence[RawBar], *, clock: FakeClock) -> None:
+        self.name = name
+        self._bars = list(bars)
+        self._clock = clock
+        self.requests: list[tuple[tuple[str, ...], datetime, datetime, str]] = []
+
+    def intraday_bars(
+        self, tickers: Sequence[str], start_utc: datetime, end_utc: datetime, interval: str
+    ) -> Iterator[RawBar]:
+        self.requests.append((tuple(tickers), start_utc, end_utc, interval))
+        now = self._clock.now()
+        for bar in self._bars:
+            if bar.ticker in tickers and bar.start_utc and start_utc <= bar.start_utc < end_utc:
+                yield replace(bar, source=self.name, retrieved_at=now)
+
+    def take_findings(self) -> list[SourceFinding]:
+        return []
+
+
+class FakeCorporateActionSource:
+    def __init__(
+        self, name: str, actions: Sequence[RawAction], *, clock: FakeClock, fail: bool = False
+    ) -> None:
+        self.name = name
+        self._actions = list(actions)
+        self._clock = clock
+        self.fail = fail
+
+    def add(self, *actions: RawAction) -> None:
+        self._actions.extend(actions)
+
+    def actions(self, tickers: Sequence[str], start: date, end: date) -> Iterator[RawAction]:
+        if self.fail:
+            raise SourceUnavailable(self.name, "fake failure")
+        now = self._clock.now()
+        for action in self._actions:
+            if action.ticker in tickers and start <= action.ex_date <= end:
+                yield replace(action, source=self.name, retrieved_at=now)
+
+
+class FakeAssetSource:
+    def __init__(self, name: str, assets: Sequence[RawAsset]) -> None:
+        self.name = name
+        self._assets = list(assets)
+
+    def assets(self) -> Iterator[RawAsset]:
+        yield from self._assets
+
+
 def _check_ports() -> None:
     """mypy checks that the fakes match the ports."""
-    _cal: TradingCalendar = FakeCalendar({})
-    _clock: Clock = FakeClock(datetime(2026, 3, 10, tzinfo=UTC))
+    clock = FakeClock(datetime(2026, 3, 10, tzinfo=UTC))
+    cal: TradingCalendar = FakeCalendar({})
+    _clock: Clock = clock
+    _bars: DailyBarSource = FakeDailyBarSource("x", [], clock=clock, calendar=cal)
+    _intraday: IntradayBarSource = FakeIntradayBarSource("x", [], clock=clock)
+    _actions: CorporateActionSource = FakeCorporateActionSource("x", [], clock=clock)
+    _assets: AssetSource = FakeAssetSource("x", [])

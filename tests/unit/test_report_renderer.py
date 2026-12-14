@@ -1,4 +1,7 @@
-"""Support test (tasks T016a): each text report ends with the disclaimer. TC-185 checks each report."""
+"""Support test (tasks T016a): each text report ends with the disclaimer.
+
+TC-185 checks each report.
+"""
 
 from __future__ import annotations
 

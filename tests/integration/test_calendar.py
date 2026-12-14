@@ -46,7 +46,8 @@ def test_holidays_are_closed(cal: XnysCalendar, day: str, is_session: bool) -> N
 
 @pytest.mark.tc("TC-071")
 @pytest.mark.parametrize(
-    ("day", "close"), [("2025-11-28", "2025-11-28T18:00:00+00:00"), ("2025-07-03", "2025-07-03T17:00:00+00:00")]
+    ("day", "close"),
+    [("2025-11-28", "2025-11-28T18:00:00+00:00"), ("2025-07-03", "2025-07-03T17:00:00+00:00")],
 )
 def test_early_closes_are_13_et(cal: XnysCalendar, day: str, close: str) -> None:
     assert cal.open_close_utc(d(day))[1] == datetime.fromisoformat(close)
@@ -55,7 +56,12 @@ def test_early_closes_are_13_et(cal: XnysCalendar, day: str, close: str) -> None
 @pytest.mark.tc("TC-072")
 @pytest.mark.parametrize(
     ("day", "open_"),
-    [("2026-03-06", "14:30"), ("2026-03-09", "13:30"), ("2025-10-31", "13:30"), ("2025-11-03", "14:30")],
+    [
+        ("2026-03-06", "14:30"),
+        ("2026-03-09", "13:30"),
+        ("2025-10-31", "13:30"),
+        ("2025-11-03", "14:30"),
+    ],
 )
 def test_open_moves_with_dst(cal: XnysCalendar, day: str, open_: str) -> None:
     opened = cal.open_close_utc(d(day))[0]

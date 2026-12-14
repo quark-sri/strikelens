@@ -118,7 +118,8 @@ class Repository:
 
     def securities(self) -> list[SecurityRow]:
         return [
-            _security(r) for r in self.store.query(f"SELECT {SECURITY_COLS} FROM security ORDER BY sid")
+            _security(r)
+            for r in self.store.query(f"SELECT {SECURITY_COLS} FROM security ORDER BY sid")
         ]
 
     def find_by_external_id(self, source: str, external_id: str) -> int | None:
@@ -150,7 +151,9 @@ class Repository:
             periods.add(TickerPeriod(t, int(s), vf, vt))
         return periods
 
-    def add_ticker_period(self, period: TickerPeriod, *, source: str, retrieved_at: datetime) -> None:
+    def add_ticker_period(
+        self, period: TickerPeriod, *, source: str, retrieved_at: datetime
+    ) -> None:
         """Add a period. Reject it when it overlaps a period of the same ticker or sid."""
         ticker = period.ticker.upper()
         if self.get_security(period.sid) is None:
@@ -215,7 +218,8 @@ class Repository:
         now = self.store.clock.now()
         run_id = str(ULID.from_datetime(now))
         self.store.query(
-            "INSERT INTO ingestion_run (run_id, run_type, config_version, started_at, result, counts) "
+            "INSERT INTO ingestion_run "
+            "(run_id, run_type, config_version, started_at, result, counts) "
             "VALUES (?, ?, ?, ?, 'running', ?)",
             [run_id, run_type, config_version, now, to_json({})],
         )
@@ -241,7 +245,9 @@ class Repository:
             sets.append("data_date = ?")
             params.append(data_date)
         if sets:
-            self.store.query(f"UPDATE ingestion_run SET {', '.join(sets)} WHERE run_id = ?", [*params, run_id])
+            self.store.query(
+                f"UPDATE ingestion_run SET {', '.join(sets)} WHERE run_id = ?", [*params, run_id]
+            )
 
     def finish_run(
         self,

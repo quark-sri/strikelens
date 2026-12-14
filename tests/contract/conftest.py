@@ -9,7 +9,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     keep: list[pytest.Item] = []
     drop: list[pytest.Item] = []
     for item in items:
-        is_scenario = hasattr(getattr(item, "obj", None), "__scenario__")
+        is_scenario = "_pytest_bdd_example" in getattr(item, "fixturenames", ())
         if not is_scenario or item.get_closest_marker("api") or item.get_closest_marker("ui"):
             keep.append(item)
         else:

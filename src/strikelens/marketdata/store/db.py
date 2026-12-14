@@ -50,7 +50,9 @@ class _Lock:
                         f"another ingest job (pid {pid}) holds the lock {self.path}"
                     ) from None
                 if pid == os.getpid():
-                    raise StoreLockedError(f"this process already holds the lock {self.path}")
+                    raise StoreLockedError(
+                        f"this process already holds the lock {self.path}"
+                    ) from None
                 with contextlib.suppress(FileNotFoundError):
                     self.path.unlink()  # a stale lock of a process that ended
                 continue
@@ -74,7 +76,9 @@ class Store:
     read-only and fails with ``StoreUnavailableError`` when the file is missing or busy.
     """
 
-    def __init__(self, conn: duckdb.DuckDBPyConnection, path: Path, clock: Clock, lock: _Lock | None):
+    def __init__(
+        self, conn: duckdb.DuckDBPyConnection, path: Path, clock: Clock, lock: _Lock | None
+    ):
         self.conn = conn
         self.path = path
         self.clock = clock

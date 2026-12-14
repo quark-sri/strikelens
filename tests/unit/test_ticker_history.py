@@ -53,5 +53,12 @@ def test_overlapping_periods_are_rejected(
     before = p.all()
     ticker, sid, start, end = new
     with pytest.raises(InvalidRequestError, match="overlap"):
-        p.add(TickerPeriod(ticker, sid, date.fromisoformat(start), None if end is None else date.fromisoformat(end)))
+        p.add(
+            TickerPeriod(
+                ticker,
+                sid,
+                date.fromisoformat(start),
+                None if end is None else date.fromisoformat(end),
+            )
+        )
     assert p.all() == before
