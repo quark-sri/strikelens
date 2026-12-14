@@ -24,17 +24,23 @@ from strikelens.marketdata.domain import (
     InvalidRequestError,
     Notice,
     NoticeCode,
+    Session,
 )
-from strikelens.marketdata.ingest.backfill import last_closed_session
+from strikelens.marketdata.ingest.backfill import last_closed_session as _last_closed
 from strikelens.marketdata.ports import TradingCalendar
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository, from_json
 
 __all__ = [
     "Adjustment",
+    "CalendarReader",
     "MarketDataReader",
     "get_corporate_actions",
     "get_daily_bars",
+    "is_session",
+    "last_closed_session",
+    "session_open_close",
+    "sessions",
     "use_reader",
 ]
 
@@ -55,17 +61,42 @@ def _check_range(start: date, end: date) -> None:
         raise InvalidRequestError(f"start {start} is after end {end}")
 
 
-class MarketDataReader:
-    """The read functions on one store. The module functions use a default reader."""
+class CalendarReader:
+    """The calendar read functions. They need no store."""
 
-    def __init__(self, store: Store, calendar: TradingCalendar, clock: Clock | None = None):
-        self.store = store
-        self.repo = Repository(store)
+    def __init__(self, calendar: TradingCalendar, clock: Clock | None = None):
         self.calendar = calendar
         self.clock = clock or SystemClock()
 
     def _as_of(self, as_of: datetime | None) -> datetime:
         return self.clock.now() if as_of is None else require_aware(as_of)
+
+    # --- calendar (FR-010, FR-010a, FR-011) ----------------------------------------------
+
+    def is_session(self, day: date) -> bool:
+        return self.calendar.is_session(day)
+
+    def sessions(self, start: date, end: date) -> tuple[Session, ...]:
+        _check_range(start, end)
+        return tuple(self.calendar.sessions(start, end))
+
+    def session_open_close(self, day: date) -> tuple[datetime, datetime]:
+        if not self.calendar.is_session(day):
+            raise InvalidRequestError(f"{day} is not an XNYS session")
+        return self.calendar.open_close_utc(day)
+
+    def last_closed_session(self, now: datetime | None = None) -> date:
+        """The latest session whose close is at or before ``now`` (inclusive)."""
+        return _last_closed(self.calendar, self._as_of(now))
+
+
+class MarketDataReader(CalendarReader):
+    """The read functions on one store. The module functions use a default reader."""
+
+    def __init__(self, store: Store, calendar: TradingCalendar, clock: Clock | None = None):
+        super().__init__(calendar, clock)
+        self.store = store
+        self.repo = Repository(store)
 
     def _sid(self, ticker: str, end: date) -> int | None:
         return self.repo.resolve(ticker, end) or self.repo.resolve_latest(ticker)
@@ -196,7 +227,7 @@ class MarketDataReader:
         stale: list[str] = []
         last_dates: list[date] = []
         try:
-            last_closed: date | None = last_closed_session(self.calendar, moment)
+            last_closed: date | None = _last_closed(self.calendar, moment)
         except InvalidRequestError:
             last_closed = None
         for symbol in symbols:
@@ -371,6 +402,20 @@ def _default_reader() -> MarketDataReader:
     return _reader
 
 
+def _calendar_reader() -> CalendarReader:
+    """The reader of ``use_reader``, or a calendar from configuration with no store."""
+    if _reader is not None:
+        return _reader
+    import os
+    from pathlib import Path
+
+    from strikelens.calendar.xnys import XnysCalendar
+    from strikelens.config.marketdata import load_config
+
+    config = load_config(Path(os.environ.get("STRIKELENS_CONFIG", "config/marketdata.yaml")))
+    return CalendarReader(XnysCalendar(config.extra_closures))
+
+
 @contextmanager
 def use_reader(reader: MarketDataReader) -> Iterator[MarketDataReader]:
     """Make ``reader`` the default reader inside the block (tests, other features)."""
@@ -397,3 +442,19 @@ def get_corporate_actions(
     symbols: Sequence[str], start: date, end: date, *, as_of: datetime | None = None
 ) -> ActionsResult:
     return _default_reader().get_corporate_actions(symbols, start, end, as_of=as_of)
+
+
+def is_session(day: date) -> bool:
+    return _calendar_reader().is_session(day)
+
+
+def sessions(start: date, end: date) -> tuple[Session, ...]:
+    return _calendar_reader().sessions(start, end)
+
+
+def session_open_close(day: date) -> tuple[datetime, datetime]:
+    return _calendar_reader().session_open_close(day)
+
+
+def last_closed_session(now: datetime | None = None) -> date:
+    return _calendar_reader().last_closed_session(now)

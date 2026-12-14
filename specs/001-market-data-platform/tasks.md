@@ -148,13 +148,13 @@ and check the read API and CLI.
 
 ### Tests for User Story 2 (write first, they must fail)
 
-- [ ] T047 [P] [US2] [unit] Last closed session in `tests/unit/test_last_closed_session.py`: TC-079 (features/calendar.feature)
-- [ ] T048 [P] [US2] [api] Bind the CLI scenario of features/calendar.feature in `tests/contract/test_calendar_cli.py` with steps in `tests/contract/steps/calendar_steps.py`: TC-080
+- [X] T047 [P] [US2] [unit] Last closed session in `tests/unit/test_last_closed_session.py`: TC-079 (features/calendar.feature)
+- [X] T048 [P] [US2] [api] Bind the CLI scenario of features/calendar.feature in `tests/contract/test_calendar_cli.py` with steps in `tests/contract/steps/calendar_steps.py`: TC-080
 
 ### Implementation for User Story 2
 
-- [ ] T049 [US2] Add `is_session`, `sessions`, `session_open_close` and `last_closed_session` to `src/strikelens/marketdata/api.py`, with the injectable clock; a session is closed at its close time, inclusive (FR-010, FR-010a, FR-011)
-- [ ] T050 [US2] Add `strikelens data calendar [--from] [--to]` to `src/strikelens/cli/data.py` (contracts/cli.md)
+- [X] T049 [US2] Add `is_session`, `sessions`, `session_open_close` and `last_closed_session` to `src/strikelens/marketdata/api.py`, with the injectable clock; a session is closed at its close time, inclusive (FR-010, FR-010a, FR-011)
+- [X] T050 [US2] Add `strikelens data calendar [--from] [--to]` to `src/strikelens/cli/data.py` (contracts/cli.md)
 
 **Checkpoint**: User stories 1 and 2 work alone.
 

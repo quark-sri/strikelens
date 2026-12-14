@@ -80,3 +80,25 @@ def _ask_both(pair: CalendarPair, day: str) -> None:
 )
 def _same(pair: CalendarPair) -> None:
     assert pair.answers["fake"] == pair.answers["real"]
+
+
+# --- TC-080: the calendar CLI (uses the shared CLI steps of common_steps.py) -------------------
+
+
+def _sessions(world: Any) -> list[dict[str, Any]]:
+    import json
+
+    assert world.result is not None
+    data: dict[str, list[dict[str, Any]]] = json.loads(world.result.output)
+    return data["sessions"]
+
+
+@then(parsers.parse("the output has {count:d} entries"))
+def _entries(world: Any, count: int) -> None:
+    assert len(_sessions(world)) == count
+
+
+@then(parsers.parse('"{day}" has close "{et}" ET, "{utc}" UTC and early close true'))
+def _early_close(world: Any, day: str, et: str, utc: str) -> None:
+    entry = next(e for e in _sessions(world) if e["date"] == day)
+    assert (entry["close_et"], entry["close_utc"], entry["early_close"]) == (et, utc, True)
