@@ -22,7 +22,7 @@ exists and is accepted.
 2. Check these conditions:
    - `<FEATURE_DIR>/test-cases.md` exists.
    - `<FEATURE_DIR>/test-case-review.md` exists and its verdict line says `ACCEPT`.
-   - `test-cases.md` and the files in `test-cases/` are not newer than `test-case-review.md` (no change after the review).
+   - `test-cases.md` and the files in `features/` are not newer than `test-case-review.md` (no change after the review).
      Use the file modification times, or `git log -1 --format=%ct -- <file>` for committed
      files.
    - `spec.md` and `plan.md` are not newer than `test-cases.md`. If one is, the design can be

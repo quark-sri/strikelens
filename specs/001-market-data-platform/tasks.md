@@ -3,19 +3,31 @@
 description: "Task list for the market data platform (spec 001)"
 ---
 
-> **STALE**: made before test review round 2 and the Gherkin feature files. Make it again
-> with `/speckit-tasks` before `/speckit-implement`.
-
-
 # Tasks: Market Data Platform
 
 **Input**: Design documents from `/specs/001-market-data-platform/`
 
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md,
+decisions.md, and the reviewed test design (test-cases.md and `features/*.feature`, verdict
+ACCEPT in test-case-review.md).
 
-**Tests**: Tests are REQUIRED. Constitution IV requires test-first work, tests for each
-acceptance scenario, no real vendor calls, a frozen clock and 80% coverage. In each phase, write
-the test tasks first and check that they fail before the implementation tasks start.
+**Tests**: Tests are REQUIRED (constitution IV): test-first, no real vendor calls, a frozen clock,
+80% coverage. In each phase, do the test tasks first and check that they fail before the
+implementation tasks start.
+
+**Test tasks and the test design**:
+- Each test task names the `TC-NNN` cases that it implements. Each automated case is in exactly
+  one test task. The scenario in `features/` is the oracle: its trigger and expected values.
+- `[unit]` and `[integration]` tasks write plain pytest tests in `tests/unit/` or
+  `tests/integration/`. Each test has `@pytest.mark.tc("TC-NNN")`.
+- `[api]` tasks bind the `@api` scenarios of the named feature file with pytest-bdd in
+  `tests/contract/`, and write their step definitions in `tests/contract/steps/<area>_steps.py`.
+- The scenarios are high level (CLAUDE.md "BDD levels"). A test task may change the step text in
+  the feature file so that it fits the step code. The meaning, the tags and the expected values
+  must not change.
+- Default clock: 2026-03-10T22:00:00Z, unless the scenario sets its own.
+- `@lint` cases run in CI as lint scripts (T007). `@manual` cases go to the quickstart task
+  (T104).
 
 **Organization**: Tasks are grouped by user story. Each story can be tested alone.
 
@@ -23,25 +35,28 @@ the test tasks first and check that they fail before the implementation tasks st
 
 - **[P]**: Can run in parallel (different files, no dependency on an open task).
 - **[Story]**: The user story of the task (US1 to US7).
-- Each task names its file paths.
 - "data-model.md `entity.field`" means the canonical field definition in
   [data-model.md](./data-model.md). The task must obey that definition.
 
 ## Path Conventions
 
-Single project: `src/strikelens/`, `tests/`, `config/` at the repository root (see plan.md).
+Single project: `src/strikelens/`, `tests/`, `config/`, `scripts/` at the repository root (see
+plan.md).
 
 ---
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Project initialization and basic structure
+**Purpose**: Project initialization, the test frame and the CI gates.
 
-- [ ] T001 Create `pyproject.toml` for `uv`: Python 3.12+, package `strikelens` in `src/`, the dependencies and test tools in plan.md Technical Context, the script entry `strikelens = "strikelens.cli.main:app"`, `ruff` settings, `mypy --strict` for `src/`, and `pytest` settings with `--cov=strikelens --cov-fail-under=80`
-- [ ] T002 [P] Create the package folders and empty `__init__.py` files in the plan.md Source Code tree: `src/strikelens/{config,core,calendar,marketdata,marketdata/adapters,marketdata/store,marketdata/ingest,marketdata/quality,cli}/` and `tests/{unit,integration,contract,fixtures}/`
+- [ ] T001 Create `pyproject.toml` for `uv`: Python 3.12+, package `strikelens` in `src/`, the dependencies and test tools in plan.md Technical Context plus `pytest-bdd` (docs/TECH_NOTES.md), the script entry `strikelens = "strikelens.cli.main:app"`, `ruff` settings, `mypy --strict`, and `pytest` settings: `--strict-markers`, `--cov=strikelens --cov-fail-under=80`, `bdd_features_base_dir = "specs/001-market-data-platform/features"`, and the registered markers `tc`, `req`, `unit`, `integration`, `api`, `ui`, `lint`, `manual`, `slow` and the area markers (one for each feature file)
+- [ ] T002 [P] Create the package folders and empty `__init__.py` files of the plan.md Source Code tree, and `tests/{unit,integration,contract,contract/steps,fixtures}/`
 - [ ] T003 [P] Create `.env.example` with the empty keys `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY`, `TIINGO_API_TOKEN` (contracts/config.md). Check that `.gitignore` excludes `.env` and `data/`
-- [ ] T004 [P] Create `tests/conftest.py` with fixtures: a frozen UTC clock, a temporary DuckDB file, a loaded test configuration, and a `respx` router that blocks all real HTTP calls (constitution IV)
-- [ ] T005 [P] Create `.github/workflows/ci.yml` that runs `ruff check`, `ruff format --check`, `mypy --strict src/` and `pytest` with the coverage gate (constitution merge gate)
+- [ ] T004 [P] Create `tests/conftest.py`: a frozen UTC clock fixture with the default 2026-03-10T22:00:00Z; a temporary DuckDB file; a loaded test configuration; a `respx` router that blocks all real HTTP calls (constitution IV); a `pytest_bdd_apply_tag` hook that maps `@TC-NNN` to `pytest.mark.tc("TC-NNN")` and the `@FR-`, `@SC-`, `@US`, `@EC-` and `@constitution` tags to `pytest.mark.req(...)`; and a collection filter so that `tests/contract` binds only the `@api` and `@ui` scenarios (test-cases.md Conventions)
+- [ ] T005 [P] Create `tests/fakes.py` (`FakeCalendar`, `FakeDailyBarSource`, `FakeCorporateActionSource`, `FakeClock`, `FakeTransport`, typed against the Protocols of contracts/vendor-ports.md) and `tests/builders.py` (a store builder that writes through the repositories, with named states such as `summary_five_symbols`)
+- [ ] T006 [P] Write `scripts/check_traceability.py`: read the tags in `specs/*/features/*.feature`; fail when a `@unit` or `@integration` case has no test with its `tc` marker in the folder of its layer, when a case is in two tests, when an `@api` case is not bound, or when a test has no `tc` marker
+- [ ] T007 [P] Create `.github/workflows/ci.yml` and the lint scripts: `ruff check`, `ruff format --check`, `mypy --strict src/ tests/fakes.py`, `scripts/check_traceability.py`, `scripts/lint_vendor_imports.py` (TC-057: no vendor module import outside `marketdata/adapters/` and `calendar/`), `scripts/lint_session_times.py` (TC-078: no fixed session time outside `calendar/`), `scripts/lint_package_rules.py` (no `print(` in `src/`, no API key pattern in the repository); pull requests run `pytest -m "not slow"` with the coverage gate; merges and the nightly job also run `-m slow`
+- [ ] T008 [P] Owner research with the real services (not automated): find the first date of Alpaca corporate actions (TC-143) and the real Tiingo free-plan limits (TC-144). Record the results in research.md R2 and R10 and update contracts/config.md defaults when they differ
 
 ---
 
@@ -54,27 +69,30 @@ All stories need these parts.
 
 ### Tests for the foundation (write first, they must fail)
 
-- [ ] T006 [P] Write configuration tests in `tests/unit/test_config.py`: the example file loads; an unknown key, a percent ≤ 0, the same primary and fallback source, and a watchlist longer than `watchlist_max` each fail with a message that names the file, the field and the reason; the config hash is stable for the same content (contracts/config.md Validation rules)
-- [ ] T007 [P] Write time tests in `tests/unit/test_timeutil.py`: a naive `datetime` is rejected; UTC to US Eastern conversion is correct on both sides of the March and November daylight saving time changes (FR-012)
-- [ ] T008 [P] Write calendar adapter tests in `tests/unit/test_calendar_adapter.py`: `is_session`, `sessions`, `open_close_utc` for a normal day, and a date in `extra_closures` is closed (research R5)
-- [ ] T009 [P] Write rate limit and retry tests in `tests/unit/test_ratelimit.py`: the token bucket waits when it is empty (frozen clock); HTTP 429 and 5xx retry with back-off up to `max_retries` and then raise `SourceUnavailable` (contracts/vendor-ports.md Adapter rules 1 and 5)
-- [ ] T010 [P] Write store tests in `tests/integration/test_store_schema.py`: the schema creates all tables; the database rejects rows that break the constraints of data-model.md `daily_bar.open`, `daily_bar.high`, `daily_bar.low`, `daily_bar.close`, `daily_bar.volume`, `corporate_action.split_from`, `corporate_action.split_to`, `corporate_action.cash_amount` and the unique key of `corporate_action`; a second writer fails on the lock file
+- [ ] T009 [P] [unit] Configuration rules in `tests/unit/test_config.py`: TC-002, TC-003, TC-005, TC-006, TC-007, TC-008, TC-009, TC-150 (features/config.feature)
+- [ ] T010 [P] [integration] Configuration file load in `tests/integration/test_config_file.py`: TC-001 (features/config.feature)
+- [ ] T011 [P] [api] Bind the `@api` scenarios of features/config.feature in `tests/contract/test_config.py` with steps in `tests/contract/steps/config_steps.py`: TC-004
+- [ ] T012 [P] [unit] Time conversion in `tests/unit/test_timeutil.py`: TC-073 (features/calendar.feature)
+- [ ] T013 [P] [unit] Rate limit and retry in `tests/unit/test_ratelimit.py`: TC-053, TC-054, TC-154 (features/adapters.feature)
+- [ ] T014 [P] [integration] Calendar adapter in `tests/integration/test_calendar.py`, with `tests/fixtures/calendar/xnys_known_dates.csv` from the published NYSE calendar for 2016 to 2026: TC-070, TC-071, TC-072, TC-074, TC-075, TC-076, TC-077 (features/calendar.feature)
+- [ ] T015 [P] [api] Bind the calendar-port scenario of features/calendar.feature in `tests/contract/test_calendar_port.py` with steps in `tests/contract/steps/calendar_steps.py`: TC-155
+- [ ] T016 [P] [unit] Ticker resolution on a date in `tests/unit/test_ticker_history.py`: TC-022, TC-023 (features/universe.feature)
 
 ### Implementation for the foundation
 
-- [ ] T011 Implement the configuration model in `src/strikelens/config/marketdata.py`: `pydantic` models for contracts/config.md with `extra="forbid"`, load from YAML, secrets from the environment, errors that name file, field and reason, and `config_version()` as the SHA-256 hash of the validated configuration
-- [ ] T012 [P] Create `config/marketdata.example.yaml` with all the default values in contracts/config.md and the full list of about 50 sector and asset ETFs and the 50 cross-check symbols
-- [ ] T013 Add a schema export in `src/strikelens/config/schema_export.py` that writes `config/schema/marketdata.schema.json`, and a test in `tests/unit/test_config_schema.py` that fails when the committed schema is out of date
-- [ ] T014 [P] Implement `src/strikelens/core/clock.py` (an injectable UTC clock) and `src/strikelens/core/timeutil.py` (aware-datetime guard, UTC ↔ US Eastern conversion)
-- [ ] T015 [P] Implement `src/strikelens/core/logging.py`: `structlog` key-value JSON logs to `logs/`, with `run_id` bound to each log line of a run
-- [ ] T016 [P] Implement the `XnysCalendar` adapter in `src/strikelens/calendar/xnys.py`: wrap `exchange_calendars` (`XNYS`), add `extra_closures` from configuration, return UTC datetimes; keep `pandas` inside this file (plan.md Complexity Tracking)
-- [ ] T017 [P] Implement the domain types in `src/strikelens/marketdata/domain.py`: `Adjustment`, `NoticeCode`, `Notice`, `Bar`, `BarsResult`, `ActionsResult`, `MembersResult`, `Session`, `RawBar`, `RawAction`, `RawAsset`, `MembershipData`, and the errors `InvalidRequestError`, `StoreUnavailableError`, `SourceUnavailable` (contracts/read-api.md Types, contracts/vendor-ports.md)
-- [ ] T018 [P] Implement the ports in `src/strikelens/marketdata/ports.py`: `DailyBarSource`, `IntradayBarSource`, `CorporateActionSource`, `AssetSource`, `MembershipSource`, `TradingCalendar` as `typing.Protocol` (contracts/vendor-ports.md)
-- [ ] T019 [P] Implement the token bucket and the HTTP retry helper in `src/strikelens/marketdata/adapters/ratelimit.py` with limits from configuration (FR-021, research R10)
-- [ ] T020 Write the DuckDB schema in `src/strikelens/marketdata/store/schema.sql` for all 11 tables of data-model.md, with the types, enums, keys and CHECK constraints of: `security.sid`, `security.security_type`, `security.name`, `security.history_status`; `ticker_history.ticker`, `ticker_history.valid_from`, `ticker_history.valid_to`; `daily_bar.sid`, `daily_bar.session_date`, `daily_bar.open`, `daily_bar.high`, `daily_bar.low`, `daily_bar.close`, `daily_bar.volume`, `daily_bar.quality_status`; `intraday_bar.interval`, `intraday_bar.start_utc`, `intraday_bar.quality_status`; `bar_revision.old_values`, `bar_revision.new_values`, `bar_revision.changed_at`; `corporate_action.action_type`, `corporate_action.ex_date`, `corporate_action.split_from`, `corporate_action.split_to`, `corporate_action.cash_amount`, `corporate_action.needs_review`, `corporate_action.known_at`; `index_membership.index_code`, `index_membership.start_date`, `index_membership.end_date`; `index_history_coverage.index_code`, `index_history_coverage.full_history_from`, `index_history_coverage.method`; `membership_snapshot.index_code`, `membership_snapshot.snapshot_date`; `quality_item.target`, `quality_item.check_name`, `quality_item.severity`, `quality_item.status`, `quality_item.decided_by`, `quality_item.decided_at`, `quality_item.decision_note`; `ingestion_run.run_id`, `ingestion_run.run_type`, `ingestion_run.result`, `ingestion_run.checkpoint`, `ingestion_run.config_version`. Each data table has `source` and `retrieved_at` (FR-022)
-- [ ] T021 Implement `src/strikelens/marketdata/store/db.py`: open the DuckDB file from configuration, apply `schema.sql` with a schema version number, a lock file for writers (exit code 4 in contracts/cli.md), and a read-only open for readers
-- [ ] T022 Implement the base repositories in `src/strikelens/marketdata/store/repositories.py`: create and look up `security`; resolve a ticker to a `sid` on a date with data-model.md `ticker_history.valid_from` and `ticker_history.valid_to` (no overlapping periods); create, update and finish an `ingestion_run` with a ULID `run_id`, `config_version`, `result`, `counts` and `checkpoint` (FR-023)
-- [ ] T023 Implement the CLI frame in `src/strikelens/cli/main.py` and `src/strikelens/cli/data.py`: a `typer` app with the `data` group, configuration load at start-up, the exit code table of contracts/cli.md, `--json` output, report times in US Eastern time, and the line "Not investment advice." at the end of each report
+- [ ] T017 Implement the configuration model in `src/strikelens/config/marketdata.py`: `pydantic` models for contracts/config.md with `extra="forbid"`, load from YAML, secrets from the environment, errors that name file, field and reason, and `config_version()` as the SHA-256 hash of the validated configuration
+- [ ] T018 [P] Create `config/marketdata.example.yaml` with all defaults of contracts/config.md (including `refresh.recheck_sessions`), the full list of about 50 sector and asset ETFs and the 50 cross-check symbols
+- [ ] T019 Add a schema export in `src/strikelens/config/schema_export.py` that writes `config/schema/marketdata.schema.json`; the CI job fails when the committed schema is out of date
+- [ ] T020 [P] Implement `src/strikelens/core/clock.py` (an injectable UTC clock) and `src/strikelens/core/timeutil.py` (aware-datetime guard, UTC ↔ US Eastern conversion)
+- [ ] T021 [P] Implement `src/strikelens/core/logging.py`: `structlog` key-value JSON logs to `logs/`, with `run_id` bound to each log line of a run
+- [ ] T022 [P] Implement the `XnysCalendar` adapter in `src/strikelens/calendar/xnys.py`: wrap `exchange_calendars` (`XNYS`), add `extra_closures` from configuration, return UTC datetimes; keep `pandas` inside this file (plan.md Complexity Tracking)
+- [ ] T023 [P] Implement the domain types in `src/strikelens/marketdata/domain.py`: `Adjustment`, `NoticeCode` (including `HISTORY_NOT_AVAILABLE` and `QUARANTINED_ACTION`), `Notice`, `Bar`, `BarsResult`, `ActionsResult`, `MembersResult`, `Session`, `RawBar`, `RawAction`, `RawAsset`, `MembershipData`, and the errors `InvalidRequestError`, `StoreUnavailableError`, `SourceUnavailable` (contracts/read-api.md Types, contracts/vendor-ports.md)
+- [ ] T024 [P] Implement the ports in `src/strikelens/marketdata/ports.py`: `DailyBarSource`, `IntradayBarSource`, `CorporateActionSource`, `AssetSource`, `MembershipSource`, `TradingCalendar` as `typing.Protocol` (contracts/vendor-ports.md)
+- [ ] T025 [P] Implement the token bucket and the HTTP retry helper in `src/strikelens/marketdata/adapters/ratelimit.py` with limits from configuration (FR-021, research R10)
+- [ ] T026 Write the DuckDB schema in `src/strikelens/marketdata/store/schema.sql` for all tables of data-model.md, with the types, enums and keys of each field there. Price and OHLC rules are quality checks, not CHECK constraints: a bad bar is stored with data-model.md `daily_bar.quality_status` `quarantined`. Cite data-model.md for: `security.sid`, `security.security_type`, `security.history_status`; `ticker_history.valid_from`, `ticker_history.valid_to`; `daily_bar.open`, `daily_bar.high`, `daily_bar.low`, `daily_bar.close`, `daily_bar.volume`, `daily_bar.quality_status`; `intraday_bar.interval`, `intraday_bar.start_utc`, `intraday_bar.quality_status`; `bar_revision.old_values`, `bar_revision.new_values`, `bar_revision.changed_at`; `corporate_action.action_type`, `corporate_action.ex_date`, `corporate_action.split_from`, `corporate_action.split_to`, `corporate_action.cash_amount`, `corporate_action.needs_review`, `corporate_action.known_at`; `index_membership.start_date`, `index_membership.end_date`; `index_history_coverage.full_history_from`, `index_history_coverage.method`; `membership_snapshot.snapshot_date`; `quality_item.check_name`, `quality_item.severity`, `quality_item.status`, `quality_item.values`, `quality_item.decided_by`, `quality_item.decided_at`; `ingestion_run.run_type`, `ingestion_run.result`, `ingestion_run.data_date`, `ingestion_run.checkpoint`, `ingestion_run.config_version`. Each data table has `source` and `retrieved_at` (FR-022)
+- [ ] T027 Implement `src/strikelens/marketdata/store/db.py`: open the DuckDB file from configuration, apply `schema.sql` with a schema version number, a lock file for writers (FR-016b, exit code 4 in contracts/cli.md), and a read-only open for readers
+- [ ] T028 Implement the base repositories in `src/strikelens/marketdata/store/repositories.py`: create and look up `security`; resolve a ticker to a `sid` on a date with data-model.md `ticker_history.valid_from` and `ticker_history.valid_to`; create, update and finish an `ingestion_run` with a ULID `run_id`, `config_version`, `data_date`, `result`, `counts` and `checkpoint` (FR-023)
+- [ ] T029 Implement the CLI frame in `src/strikelens/cli/main.py` and `src/strikelens/cli/data.py`: a `typer` app with the `data` group, configuration load at start-up, the exit code table of contracts/cli.md (including 64 for a usage error), `--json` output, report times in US Eastern time, and one report renderer that ends each text report with "Not investment advice."
 
 **Checkpoint**: The foundation is ready. User story work can start.
 
@@ -87,32 +105,34 @@ provenance. Other features read raw or adjusted bars through the read API. The r
 name the adjustment.
 
 **Independent Test**: Run a backfill with recorded vendor data for a small test universe. Check
-the bar count for each session, the split and dividend adjustments, the provenance of each bar,
-the resume after a stop, and the rejection of a request with no adjustment.
+the bars, the adjustments, the provenance, the resume, and the rejection of a request with no
+adjustment.
 
 **Universe in this story**: the configured ETFs, the watchlist and the `--symbols` option.
 Index members come in US5.
 
 ### Tests for User Story 1 (write first, they must fail)
 
-- [ ] T024 [P] [US1] Record vendor fixtures in `tests/fixtures/alpaca/` (multi-symbol daily bars with a next-page token, assets, corporate actions with the NVDA 4-for-1 split on 2021-07-20 and 10-for-1 split on 2024-06-10, cash dividends, a spin-off) and in `tests/fixtures/tiingo/` (daily bars with `divCash` and `splitFactor`). Remove keys and personal data from the files
-- [ ] T025 [P] [US1] Write adjustment tests in `tests/unit/test_adjustment.py`: a 4-for-1 split divides past prices by 4 and multiplies volume by 4; a 1-for-10 reverse split; a cash dividend uses the factor `1 − D / C_prev`; a special dividend; several actions together; `hypothesis` properties (raw values never change, the result is rounded to 6 decimal places, the adjusted close on the last session equals the raw close); only actions with `known_at ≤ as_of` count (research R4, FR-033)
-- [ ] T026 [P] [US1] Write Alpaca adapter contract tests in `tests/contract/test_alpaca_adapter.py`: requests send `adjustment=raw` and `feed=sip`; the request end is 15 minutes or more in the past; pagination; prices are `Decimal`; each `RawBar` has `source` and `retrieved_at`; a bar for a session that is not complete is not returned (FR-019); a time stamp with no time zone is rejected; HTTP 429 retries and then raises `SourceUnavailable`
-- [ ] T027 [P] [US1] Write Tiingo adapter contract tests in `tests/contract/test_tiingo_adapter.py`: raw OHLCV mapping, `divCash` and `splitFactor` mapped to `RawAction`, the rate limit from configuration, provenance on each record
-- [ ] T028 [P] [US1] Write backfill integration tests in `tests/integration/test_backfill.py` for user story 1 scenarios 1, 4 and 5: 10 years or from the listing date (an IPO inside the window has no gaps before the listing date); each stored bar has `source` and `retrieved_at` (SC-008); a stopped backfill resumes from its checkpoint with no duplicate bars; when the primary source fails for a symbol, the fallback fills it and the bar has `source = tiingo` (FR-021b); the run record has its counts (FR-023)
-- [ ] T029 [P] [US1] Write an adjustment reference test in `tests/integration/test_adjustment_reference.py`: for a recorded sample of 50 symbols with splits or dividends, adjusted closes match the recorded reference values within 0.01% (SC-003)
-- [ ] T030 [P] [US1] Write read API contract tests in `tests/contract/test_read_api.py` for user story 1 scenario 6: a call to `get_daily_bars` with no `adjustment` raises `TypeError`; a bad value raises `InvalidRequestError` with the three allowed values in the message; `BarsResult.adjustment` equals the request; a naive `datetime` is rejected; an unknown symbol gives the `UNKNOWN_SYMBOL` notice (contracts/read-api.md Rules 1, 6 and 7)
+- [ ] T030 [P] [US1] Record vendor fixtures in `tests/fixtures/alpaca/` (daily bars with a next-page token, assets, corporate actions with the NVDA splits of 2021-07-20 and 2024-06-10, cash dividends, a spin-off) and `tests/fixtures/tiingo/` (daily bars with `divCash` and `splitFactor`). Remove keys and personal data
+- [ ] T031 [P] [US1] [unit] Adjustment math in `tests/unit/test_adjustment.py`: TC-030, TC-031, TC-032, TC-033, TC-034, TC-035, TC-036, TC-037, TC-038, TC-152 (features/adjustment.feature)
+- [ ] T032 [P] [US1] [unit] Fallback choice in `tests/unit/test_fallback.py`: TC-055 (features/adapters.feature)
+- [ ] T033 [P] [US1] [integration] Adapters with recorded responses in `tests/integration/test_adapters.py`: TC-051, TC-052, TC-056 (features/adapters.feature)
+- [ ] T034 [P] [US1] [api] Bind the vendor-port scenario of features/adapters.feature in `tests/contract/test_vendor_ports.py` with steps in `tests/contract/steps/adapters_steps.py`: TC-156
+- [ ] T035 [P] [US1] [unit] Backfill window and history status in `tests/unit/test_backfill_plan.py`: TC-060, TC-061, TC-186 (features/backfill.feature, features/quality.feature)
+- [ ] T036 [P] [US1] [integration] Backfill runs in `tests/integration/test_backfill.py`: TC-062, TC-063, TC-064, TC-065, TC-066, TC-068, TC-069, TC-174 (features/backfill.feature)
+- [ ] T037 [P] [US1] [integration] Bar and action storage in `tests/integration/test_store.py`: TC-039, TC-040, TC-151 (features/storage.feature)
+- [ ] T038 [P] [US1] [api] Bind the US1 scenarios of features/read-api.feature in `tests/contract/test_read_api.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-101, TC-102, TC-191, TC-192, TC-193
 
 ### Implementation for User Story 1
 
-- [ ] T031 [P] [US1] Implement the factor math in `src/strikelens/marketdata/adjustment.py` with exact `Decimal` values: backward split factors from data-model.md `corporate_action.split_from` and `corporate_action.split_to`, dividend factors from `corporate_action.cash_amount` and the raw close before `corporate_action.ex_date`, volume with the inverse split factor, a filter on `corporate_action.known_at`, and rounding to 6 decimal places (research R4)
-- [ ] T032 [P] [US1] Implement daily bars, assets and corporate actions in `src/strikelens/marketdata/adapters/alpaca.py` (contracts/vendor-ports.md): map vendor fields to `RawBar`, `RawAsset` and `RawAction`; keep vendor types in this file; use the rate limiter and retry helper
-- [ ] T033 [P] [US1] Implement `src/strikelens/marketdata/adapters/tiingo.py`: daily bars, and `divCash` and `splitFactor` as `RawAction` records for the cross-check (research R2, R3)
-- [ ] T034 [US1] Add the daily-bar and action writes to `src/strikelens/marketdata/store/repositories.py`: idempotent upsert of `daily_bar` by (data-model.md `daily_bar.sid`, `daily_bar.session_date`); upsert of `corporate_action` by its unique key, with data-model.md `corporate_action.needs_review` set to true when an action has no adjustment factor; create `security` rows from assets with data-model.md `security.history_status`, `security.listed_on` and `security.delisted_on`, and the first `ticker_history` row
-- [ ] T035 [US1] Implement the primary-to-fallback flow in `src/strikelens/marketdata/ingest/fallback.py`: on `SourceUnavailable` or a missing session, ask the fallback source and record the source of each bar (FR-021b); count `fallback_used` in the run
-- [ ] T036 [US1] Implement the backfill in `src/strikelens/marketdata/ingest/backfill.py`: the window from `history.daily_years`, each symbol from its listing date when later, only complete sessions from the calendar, a checkpoint in data-model.md `ingestion_run.checkpoint` after each batch, `--resume` from that checkpoint, and the run counts (FR-016, FR-023)
-- [ ] T037 [US1] Implement `get_daily_bars` and `get_corporate_actions` in `src/strikelens/marketdata/api.py`: `adjustment` is keyword-only with no default, the result states the adjustment, `as_of` filters by `retrieved_at` and `known_at`, all inputs are time-zone aware, unknown symbols give a notice (contracts/read-api.md, FR-032, FR-032a, FR-033)
-- [ ] T038 [US1] Add `strikelens data backfill [--symbols] [--from] [--resume]` to `src/strikelens/cli/data.py`: print the run ID and the counts; use the exit codes in contracts/cli.md
+- [ ] T039 [P] [US1] Implement the factor math in `src/strikelens/marketdata/adjustment.py` with exact `Decimal` values: backward split factors from data-model.md `corporate_action.split_from` and `corporate_action.split_to`, dividend factors from `corporate_action.cash_amount` and the raw close before `corporate_action.ex_date`, volume with the inverse split factor, a filter on `corporate_action.known_at` and the ex-date session open (FR-033), and rounding to 6 decimals, half to even (FR-005a, research R4)
+- [ ] T040 [P] [US1] Implement daily bars, assets and corporate actions in `src/strikelens/marketdata/adapters/alpaca.py` (contracts/vendor-ports.md): map vendor fields to `RawBar`, `RawAsset` and `RawAction`; keep the vendor's price text so that more than 4 decimals can be found (FR-006a); report a time stamp with no zone; return no bar for an open session; use the rate limiter and retry helper
+- [ ] T041 [P] [US1] Implement `src/strikelens/marketdata/adapters/tiingo.py`: daily bars, and `divCash` and `splitFactor` as `RawAction` records for the cross-check (research R2, R3)
+- [ ] T042 [US1] Add the daily-bar and action writes to `src/strikelens/marketdata/store/repositories.py`: idempotent upsert of `daily_bar` by (data-model.md `daily_bar.sid`, `daily_bar.session_date`); upsert of `corporate_action` by its unique key, with data-model.md `corporate_action.needs_review` true for an action with no factor; create `security` rows from assets with data-model.md `security.listed_on`, `security.delisted_on` and the first `ticker_history` row; set data-model.md `security.history_status` by its rule (Q34)
+- [ ] T043 [US1] Implement the primary-to-fallback flow in `src/strikelens/marketdata/ingest/fallback.py`: on `SourceUnavailable` or a missing session, ask the fallback source and record the source of each bar (FR-021b); count `fallback_used` in the run
+- [ ] T044 [US1] Implement the backfill in `src/strikelens/marketdata/ingest/backfill.py`: the window from `history.daily_years`, each symbol from its listing date when later, only complete sessions, a checkpoint in data-model.md `ingestion_run.checkpoint` after each batch, `--resume` from that checkpoint (nothing to resume: exit 0; changed configuration: exit 3, FR-016a), and the run counts and `data_date` (FR-016, FR-023)
+- [ ] T045 [US1] Implement `get_daily_bars` and `get_corporate_actions` in `src/strikelens/marketdata/api.py`: `adjustment` is keyword-only with a sentinel default that raises `InvalidRequestError` listing the 3 values, a plain string is accepted, the result states the adjustment, `as_of` filters by `retrieved_at` and `known_at`, all inputs are time-zone aware, an unknown symbol gives `UNKNOWN_SYMBOL` (contracts/read-api.md Rules 1, 4, 6, 7)
+- [ ] T046 [US1] Add `strikelens data backfill [--symbols] [--from] [--resume]` to `src/strikelens/cli/data.py`: print the run ID and the counts; use the exit codes in contracts/cli.md
 
 **Checkpoint**: User story 1 works alone. The MVP data history exists.
 
@@ -120,22 +140,20 @@ Index members come in US5.
 
 ## Phase 4: User Story 2 - Use the official NYSE trading calendar (Priority: P1)
 
-**Goal**: All features get trading sessions and open and close times from one calendar. The
-calendar is correct for holidays, early closes, daylight saving time and unplanned closures.
+**Goal**: All features get trading sessions and open and close times from one calendar.
 
-**Independent Test**: Compare the calendar answers with a fixed table of known NYSE dates.
+**Independent Test**: Compare the calendar answers with a fixed table of known NYSE dates (T014)
+and check the read API and CLI.
 
 ### Tests for User Story 2 (write first, they must fail)
 
-- [ ] T039 [P] [US2] Create `tests/fixtures/calendar/xnys_known_dates.csv` from the published NYSE calendar for 2016 to 2026: all holidays, all early closes (13:00 ET), the first session after each daylight saving time change, and the unplanned closures 2018-12-05 and 2025-01-09
-- [ ] T040 [P] [US2] Write table tests in `tests/unit/test_calendar.py` for each row of the fixture (SC-002) and for user story 2 scenarios 1 to 5: a holiday is closed; the day after Thanksgiving closes at 13:00 ET; the open after the change to daylight saving time is 13:30 UTC; an unplanned closure is closed; `sessions(start, end)` gives the list with open and close times
-- [ ] T041 [P] [US2] Write calendar contract tests in `tests/contract/test_cli_calendar.py`: the read API functions `is_session`, `sessions`, `session_open_close` and `last_closed_session` (contracts/read-api.md), and the `--json` output of `strikelens data calendar` with ET and UTC times and the early-close mark
-- [ ] T042 [P] [US2] Write a guard test in `tests/unit/test_no_fixed_session_times.py` that fails when a file in `src/strikelens/` outside `calendar/` contains the fixed session times "09:30", "9:30", "16:00" or "4:00 PM" (FR-011)
+- [ ] T047 [P] [US2] [unit] Last closed session in `tests/unit/test_last_closed_session.py`: TC-079 (features/calendar.feature)
+- [ ] T048 [P] [US2] [api] Bind the CLI scenario of features/calendar.feature in `tests/contract/test_calendar_cli.py` with steps in `tests/contract/steps/calendar_steps.py`: TC-080
 
 ### Implementation for User Story 2
 
-- [ ] T043 [US2] Add the calendar functions `is_session`, `sessions`, `session_open_close` and `last_closed_session` to `src/strikelens/marketdata/api.py`, with the injectable clock for "now" (FR-010, FR-011)
-- [ ] T044 [US2] Add `strikelens data calendar [--from] [--to]` to `src/strikelens/cli/data.py` (contracts/cli.md)
+- [ ] T049 [US2] Add `is_session`, `sessions`, `session_open_close` and `last_closed_session` to `src/strikelens/marketdata/api.py`, with the injectable clock; a session is closed at its close time, inclusive (FR-010, FR-010a, FR-011)
+- [ ] T050 [US2] Add `strikelens data calendar [--from] [--to]` to `src/strikelens/cli/data.py` (contracts/cli.md)
 
 **Checkpoint**: User stories 1 and 2 work alone.
 
@@ -143,29 +161,31 @@ calendar is correct for holidays, early closes, daylight saving time and unplann
 
 ## Phase 5: User Story 3 - Find bad data and put it in quarantine (Priority: P1)
 
-**Goal**: After each backfill or refresh, quality checks find gaps, stale prices, bad values and
-unexplained large moves. Bad data goes to quarantine with a reason. Readers never get it. The
-owner can accept or replace it.
+**Goal**: Quality checks find gaps, stale prices, bad values and unexplained large moves. Bad
+data goes to quarantine with a reason. Readers never get it. The owner can accept or replace it.
 
 **Independent Test**: Load recorded data with known defects. Check that each defect is found
 with the correct reason and that the read API does not return it.
 
 ### Tests for User Story 3 (write first, they must fail)
 
-- [ ] T045 [P] [US3] Create `tests/fixtures/quality/defects.json` with one case for each check: a missing session, 5 sessions with the same close and volume 0, a negative price, a high below the low, negative volume, a bar on a closed day, an intraday time stamp with no time zone, a 60% drop that the fallback does not show, a 30% move that the fallback confirms, a halted gap, a special dividend larger than 10%, and a split ratio that differs between the two sources
-- [ ] T046 [P] [US3] Write unit tests for each check in `tests/unit/test_quality_checks.py` with the defaults in research R11: `gap`, `stale_price`, `non_positive_price`, `invalid_ohlc`, `negative_volume`, `closed_day_bar`, `missing_timezone`, `large_move`; the special dividend day is not a large move; limits come from configuration (FR-025, FR-026)
-- [ ] T047 [P] [US3] Write integration tests in `tests/integration/test_quarantine.py` for user story 3 scenarios 1 to 7: gap recorded; invalid OHLC and non-positive price quarantined with their reasons; stale price marked; an unexplained large move quarantined; a large move that the fallback confirms is accepted with the note "large move confirmed by fallback source" (FR-025a); owner accept and replace record the decision, the person and the time (FR-029); a halted gap is a gap and not quarantine; a split ratio that differs between sources is quarantined; 100% of the defects in the fixture are found (SC-006)
-- [ ] T048 [P] [US3] Add read API tests to `tests/contract/test_read_api.py`: a quarantined bar is never returned, and the result has a `QUARANTINED_GAP` notice with its date (contracts/read-api.md Rule 2, FR-028)
+- [ ] T051 [P] [US3] Create `tests/fixtures/quality/defects.json` with the 14 rows of TC-088 and the confirmed 30% move (features/quarantine.feature)
+- [ ] T052 [P] [US3] [unit] Quality checks in `tests/unit/test_quality_checks.py`: TC-041, TC-042, TC-043, TC-044, TC-045, TC-046, TC-047, TC-048, TC-049, TC-050, TC-153, TC-187 (features/quality.feature, features/storage.feature)
+- [ ] T053 [P] [US3] [unit] A quarantined corporate action in `tests/unit/test_adjustment_quarantine.py`: TC-162 (features/adjustment.feature)
+- [ ] T054 [P] [US3] [unit] Quarantine item transitions in `tests/unit/test_quarantine_transitions.py`: TC-085 (features/quarantine.feature)
+- [ ] T055 [P] [US3] [integration] Quarantine in runs in `tests/integration/test_quarantine.py`: TC-067, TC-084, TC-086, TC-087, TC-088, TC-171 (features/quarantine.feature, features/backfill.feature)
+- [ ] T056 [P] [US3] [api] Bind the `@api` scenarios of features/quarantine.feature in `tests/contract/test_quarantine_cli.py` with steps in `tests/contract/steps/quarantine_steps.py`: TC-089, TC-170, TC-172
+- [ ] T057 [P] [US3] [api] Bind the quarantine scenarios of features/read-api.feature in `tests/contract/test_read_api_quarantine.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-100, TC-169
 
 ### Implementation for User Story 3
 
-- [ ] T049 [US3] Implement the checks in `src/strikelens/marketdata/quality/checks.py`, one function for each `check_name` in T046. Each function returns findings with data-model.md `quality_item.check_name`, `quality_item.severity`, `quality_item.reason` and `quality_item.values`. Limits come from configuration
-- [ ] T050 [US3] Implement the large-move confirmation in `src/strikelens/marketdata/quality/checks.py`: for a move above `large_move_pct` with no corporate action, ask the fallback source; within `large_move_confirm_tolerance_pct` set data-model.md `daily_bar.quality_status` to `confirmed_large_move` with the note; else quarantine (FR-025a)
-- [ ] T051 [US3] Implement `src/strikelens/marketdata/quality/quarantine.py`: write `quality_item` rows; set data-model.md `daily_bar.quality_status` to `quarantined` for `severity = quarantine`; owner `accept` sets `accepted_by_owner`; owner `replace` writes the new bar and the old values to `bar_revision`; enforce the transitions of data-model.md `quality_item.status` and require `quality_item.decided_by`, `quality_item.decided_at` and `quality_item.decision_note` for `accepted` and `replaced` (FR-027, FR-029)
-- [ ] T052 [US3] Implement the corporate action cross-check in `src/strikelens/marketdata/quality/checks.py`: compare the split ratios and the dividend amounts from the primary source with the Tiingo `splitFactor` and `divCash`; quarantine a disagreement; flag actions with data-model.md `corporate_action.needs_review` for review (research R3)
-- [ ] T053 [US3] Run the checks at the end of each backfill in `src/strikelens/marketdata/ingest/backfill.py` and add the quarantine count to the run (FR-024)
-- [ ] T054 [US3] Change `get_daily_bars` in `src/strikelens/marketdata/api.py` to return only bars with data-model.md `daily_bar.quality_status` in (`clean`, `confirmed_large_move`, `accepted_by_owner`), and to add a `QUARANTINED_GAP` notice (FR-028)
-- [ ] T055 [US3] Add `strikelens data check`, `data quarantine list [--open]`, `data quarantine accept ITEM_ID --note` and `data quarantine replace ITEM_ID --file --note` to `src/strikelens/cli/data.py`; take the user name from the environment (contracts/cli.md)
+- [ ] T058 [US3] Implement the checks in `src/strikelens/marketdata/quality/checks.py`, one function for each `check_name` in research R11 (including `too_many_decimals` and `missing_timezone`). Each returns findings with data-model.md `quality_item.check_name`, `quality_item.severity`, `quality_item.reason` (the R11 text) and `quality_item.values` (the original vendor values). Limits come from configuration (FR-025, FR-026)
+- [ ] T059 [US3] Implement the large-move rule in `src/strikelens/marketdata/quality/checks.py`: the base is the previous close adjusted for the actions of that day, or the last readable close after a gap or a quarantined bar; above `large_move_pct` with no explaining action, ask the fallback; confirm when its close and its previous close are each within the tolerance of the primary values (equal is inside) and set data-model.md `daily_bar.quality_status` to `confirmed_large_move` with the note; else quarantine with "unexplained large move" (FR-025a to FR-025c)
+- [ ] T060 [US3] Implement `src/strikelens/marketdata/quality/quarantine.py`: write `quality_item` rows; set data-model.md `daily_bar.quality_status` to `quarantined` for `severity = quarantine`; owner `accept` sets `accepted_by_owner`; owner `replace` runs the checks on the new bar, writes it as `clean` and puts the old values in `bar_revision`; enforce the transitions of data-model.md `quality_item.status` and require `quality_item.decided_by`, `quality_item.decided_at` and `quality_item.decision_note` (FR-027, FR-029)
+- [ ] T061 [US3] Implement the corporate action cross-check in `src/strikelens/marketdata/quality/checks.py`: compare split ratios and dividend amounts with the Tiingo `splitFactor` and `divCash`; quarantine a disagreement; a split that the fallback does not know is a warning (FR-025d); flag actions with data-model.md `corporate_action.needs_review` (research R3)
+- [ ] T062 [US3] Run the checks at the end of each backfill in `src/strikelens/marketdata/ingest/backfill.py` and add the quarantine count to the run (FR-024)
+- [ ] T063 [US3] Change `src/strikelens/marketdata/api.py`: return only bars with data-model.md `daily_bar.quality_status` in (`clean`, `confirmed_large_move`, `accepted_by_owner`) with a `QUARANTINED_GAP` notice; leave out quarantined corporate actions with a `QUARANTINED_ACTION` notice (FR-028a, Q38); `as_of` filters owner decisions by `decided_at`
+- [ ] T064 [US3] Add `strikelens data check`, `data quarantine list [--open]`, `data quarantine accept ITEM_ID --note` and `data quarantine replace ITEM_ID --file --note` to `src/strikelens/cli/data.py`; take the user name from the environment (contracts/cli.md)
 
 **Checkpoint**: All P1 stories work. The phase 1 milestone ("clean history") can be checked.
 
@@ -173,24 +193,29 @@ with the correct reason and that the read API does not return it.
 
 ## Phase 6: User Story 4 - Daily refresh adds only new data (Priority: P2)
 
-**Goal**: After each close, the refresh adds only new sessions and new corporate actions. A
-second run changes nothing. Vendor corrections keep the old value. When a refresh fails, readers
-get the last clean data with a stale flag.
+**Goal**: After each close, the refresh adds only new sessions and new corporate actions, and
+fetches recent sessions again to find corrections. A second run changes nothing. When a refresh
+fails, readers get the last clean data with a stale flag.
 
 **Independent Test**: Start from a history that ends on day N. Refresh with recorded data for
 day N+1. Run it again and check that nothing changes.
 
 ### Tests for User Story 4 (write first, they must fail)
 
-- [ ] T056 [P] [US4] Write refresh integration tests in `tests/integration/test_refresh.py` for user story 4 scenarios 1 to 5: only the new session is added; a second run reports "no new data" and changes 0 records (SC-005); a new split changes the adjusted history and not the raw history; a closed day reports "market closed"; a vendor correction keeps the old and the new value with the change time (FR-020); a refresh before the close stores no bar for the open session (FR-019); when both sources fail, the run result is `failed` and no partial bar is written; the cross-check sample records a difference above `tolerance_pct` for review (FR-021c)
-- [ ] T057 [P] [US4] Write a stale-data test in `tests/contract/test_read_api.py`: after a failed refresh, each answer has the `STALE_DATA` notice and `last_complete_session`, and no call fails (contracts/read-api.md Rule 3, SC-008a); an `as_of` read before a correction returns the old value (FR-033)
+- [ ] T065 [P] [US4] [unit] Refresh plan, cross-check, revision and run rules in `tests/unit/test_refresh_rules.py`: TC-090, TC-091, TC-157, TC-158, TC-159 (features/refresh.feature)
+- [ ] T066 [P] [US4] [unit] Stale-data rule in `tests/unit/test_stale_rule.py`: TC-160 (features/read-api.feature)
+- [ ] T067 [P] [US4] [integration] Refresh runs in `tests/integration/test_refresh.py`: TC-092, TC-095, TC-096, TC-097, TC-098, TC-163, TC-181, TC-183 (features/refresh.feature)
+- [ ] T068 [P] [US4] [integration] Refresh timing (marker `slow`) in `tests/integration/test_refresh_performance.py`: TC-099 (features/refresh.feature)
+- [ ] T069 [P] [US4] [api] Bind the `@api` scenarios of features/refresh.feature in `tests/contract/test_refresh_cli.py` with steps in `tests/contract/steps/refresh_steps.py`: TC-093, TC-165, TC-166, TC-167
+- [ ] T070 [P] [US4] [api] Bind the stale and as-of scenarios of features/read-api.feature in `tests/contract/test_read_api_stale.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-103, TC-104, TC-168, TC-194
 
 ### Implementation for User Story 4
 
-- [ ] T058 [US4] Add the revision logic to `src/strikelens/marketdata/store/repositories.py`: a write with the same values changes nothing; a write with different values updates the bar and writes data-model.md `bar_revision.old_values`, `bar_revision.new_values` and `bar_revision.changed_at` (FR-018, FR-020)
-- [ ] T059 [US4] Implement the refresh in `src/strikelens/marketdata/ingest/refresh.py`: compute the sessions after the last stored session up to `last_closed_session()`; report `market_closed` or `no_new_data` in data-model.md `ingestion_run.result`; load new corporate actions; use the fallback flow; run the quality checks; run the cross-check sample and write a `quality_item` with `severity = warning` for a difference above the tolerance (FR-017, FR-021c)
-- [ ] T060 [US4] Add `last_complete_session` and the `STALE_DATA` notice to the results of `src/strikelens/marketdata/api.py`, and apply `bar_revision.changed_at` in `as_of` reads (FR-032b, FR-033)
-- [ ] T061 [US4] Add `strikelens data refresh` to `src/strikelens/cli/data.py` with the exit codes and messages in contracts/cli.md
+- [ ] T071 [US4] Add the revision logic to `src/strikelens/marketdata/store/repositories.py`: a write with the same values changes nothing; a write with different values updates the bar and writes data-model.md `bar_revision.old_values`, `bar_revision.new_values` and `bar_revision.changed_at` (FR-018, FR-020)
+- [ ] T072 [US4] Implement the refresh plan in `src/strikelens/marketdata/ingest/refresh.py`: new sessions after the last stored session up to `last_closed_session()`, each fetched only at or after its close plus `min_delay_minutes` (FR-019a); the `recheck_sessions` sessions counted back from the last stored session (FR-020a, Q36); no vendor request on a day with no session, result `market_closed` (FR-017a); `no_new_data` otherwise
+- [ ] T073 [US4] Implement the refresh run in `src/strikelens/marketdata/ingest/refresh.py`: load new corporate actions, use the fallback flow, run the quality checks, set data-model.md `ingestion_run.data_date`, and run the cross-check sample with the difference as a percentage of the primary close, equal to the tolerance inside (FR-021c, FR-021d, Q37)
+- [ ] T074 [US4] Add `last_complete_session` (data-model.md "Last complete session", Q32) and the per-symbol `STALE_DATA` notice (delisted symbols are not stale) to the results of `src/strikelens/marketdata/api.py`, and apply `bar_revision.changed_at` in `as_of` reads (FR-032b, FR-033)
+- [ ] T075 [US4] Add `strikelens data refresh [--resume]` to `src/strikelens/cli/data.py` with the lock, the exit codes and the messages in contracts/cli.md
 
 **Checkpoint**: The data stays current each day.
 
@@ -198,8 +223,8 @@ day N+1. Run it again and check that nothing changes.
 
 ## Phase 7: User Story 5 - Point-in-time index membership (Priority: P2)
 
-**Goal**: For any past date, a feature can get the members of the S&P 500, the Nasdaq 100 or
-the Russell 1000 on that date, with a survivorship bias warning before the first date of full
+**Goal**: For any past date, a feature can get the members of the S&P 500, the Nasdaq 100 or the
+Russell 1000 on that date, with a survivorship bias warning before the first date of full
 history.
 
 **Independent Test**: Load recorded membership files with known changes. Ask for the members
@@ -207,17 +232,19 @@ before and after each change.
 
 ### Tests for User Story 5 (write first, they must fail)
 
-- [ ] T062 [P] [US5] Create recorded membership fixtures in `tests/fixtures/membership/`: an S&P 500 change list, a Nasdaq 100 change list, a Russell 1000 ETF holdings file, a delisted member, and a ticker change
-- [ ] T063 [P] [US5] Write membership adapter contract tests in `tests/contract/test_membership_adapters.py`: each parser reads its fixture; the member-count check stops the loader and reports the dates when the count is out of range (S&P 500: 500–505, Nasdaq 100: 100–103) (research R6)
-- [ ] T064 [P] [US5] Write integration tests in `tests/integration/test_membership.py` for user story 5 scenarios 1 to 4: a stock is not a member the day before it joins; a delisted stock gives its history or `HISTORY_NOT_AVAILABLE` with a survivorship warning; a date before the first date of full history gives `SURVIVORSHIP_BIAS`; a ticker change gives one continuous history; each new Russell 1000 snapshot adds to the history; members are correct on 100% of the dates before and after each change in the fixture (SC-009)
+- [ ] T076 [P] [US5] Create recorded membership fixtures in `tests/fixtures/membership/`: S&P 500 and Nasdaq 100 change lists with 20 dated changes, a Russell 1000 ETF holdings file, a delisted member, a ticker change, and the hand-typed `expected_members.json`
+- [ ] T077 [P] [US5] [unit] Membership build rules in `tests/unit/test_membership.py`: TC-110, TC-111, TC-112, TC-177, TC-178, TC-179, TC-180, TC-188, TC-189, TC-195 (features/membership.feature)
+- [ ] T078 [P] [US5] [unit] Universe resolution in `tests/unit/test_universe.py`: TC-020, TC-021 (features/universe.feature)
+- [ ] T079 [P] [US5] [integration] Membership with the store in `tests/integration/test_membership.py`: TC-024, TC-113, TC-114, TC-115, TC-116, TC-118, TC-196 (features/membership.feature, features/universe.feature)
+- [ ] T080 [P] [US5] [api] Bind the `@api` scenarios of features/membership.feature in `tests/contract/test_membership.py` with steps in `tests/contract/steps/membership_steps.py`: TC-117, TC-173
 
 ### Implementation for User Story 5
 
-- [ ] T065 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_change_list.py`: parsers `sp500_changes` and `ndx_changes` from the configured source; the source version goes into the provenance
-- [ ] T066 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_etf_holdings.py`: parser `etf_holdings_csv` for the Russell 1000 snapshot
-- [ ] T067 [US5] Implement `src/strikelens/marketdata/ingest/membership.py`: build the history backward from today's list and the changes into data-model.md `index_membership.start_date` and `index_membership.end_date`; save each snapshot in `membership_snapshot` by data-model.md `membership_snapshot.index_code` and `membership_snapshot.snapshot_date`; set data-model.md `index_history_coverage.full_history_from` and `index_history_coverage.method` for each index (FR-013a–c); close and open `ticker_history` periods on ticker changes; set data-model.md `security.history_status` to `not_available` for a delisted member with no source history (FR-008)
-- [ ] T068 [US5] Add `get_index_members` and `get_universe` to `src/strikelens/marketdata/api.py` with the `SURVIVORSHIP_BIAS` notice (FR-014, FR-015), and add the `HISTORY_NOT_AVAILABLE` notice to `get_daily_bars`
-- [ ] T069 [US5] Add `strikelens data membership refresh` to `src/strikelens/cli/data.py`, and change `src/strikelens/marketdata/ingest/backfill.py` and `src/strikelens/marketdata/ingest/refresh.py` to resolve the universe from the configured indexes with `get_universe` (FR-001)
+- [ ] T081 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_change_list.py`: parsers `sp500_changes` and `ndx_changes` from the configured source; the source version goes into the provenance
+- [ ] T082 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_etf_holdings.py`: parser `etf_holdings_csv` for the Russell 1000 snapshot
+- [ ] T083 [US5] Implement `src/strikelens/marketdata/ingest/membership.py`: build the history backward from today's list and the changes into data-model.md `index_membership.start_date` and `index_membership.end_date`; a change on a non-session date applies on the next session (FR-013e); an inconsistent change list or a member count out of range stops the build and stores nothing (FR-013a, FR-013d); merge each snapshot into data-model.md `membership_snapshot.snapshot_date` with no change on a repeat load, and leave out an unknown ticker with a warning (FR-013b, FR-013f); set data-model.md `index_history_coverage.full_history_from` and `index_history_coverage.method` (FR-013c); close and open `ticker_history` periods on ticker changes
+- [ ] T084 [US5] Add `get_index_members` and `get_universe` to `src/strikelens/marketdata/api.py`: members on a non-session date are those of the last session before it (FR-014); `SURVIVORSHIP_BIAS` names the index (FR-015); `HISTORY_NOT_AVAILABLE` on member reads and on `get_daily_bars` for a symbol with no history, and no `SURVIVORSHIP_BIAS` on bar reads (FR-008a, Q33); an unknown index raises `InvalidRequestError`
+- [ ] T085 [US5] Add `strikelens data membership refresh` to `src/strikelens/cli/data.py`, and change `src/strikelens/marketdata/ingest/backfill.py` and `src/strikelens/marketdata/ingest/refresh.py` to resolve the universe from the configured indexes with `get_universe` (FR-001)
 
 **Checkpoint**: Backtests can ask for members on past dates.
 
@@ -232,12 +259,13 @@ status. Check each fact.
 
 ### Tests for User Story 6 (write first, they must fail)
 
-- [ ] T070 [P] [US6] Write CLI contract tests in `tests/contract/test_cli_status.py` for user story 6 scenarios 1 to 3: `data status SYMBOL --json` has the first and last bar dates, the last refresh time in ET, the source, the gap count, the open quarantine items with reasons, the corporate actions, the index memberships and the notices; an untracked symbol prints "is not tracked" with exit code 0; `data summary --json` has the counts of current, stale, gapped and quarantined symbols and the last run of each type; each text report ends with "Not investment advice."; status for one symbol in a 1,100-symbol test database takes less than 2 seconds (SC-007)
+- [ ] T086 [P] [US6] [unit] Summary groups and the disclaimer in `tests/unit/test_status.py`: TC-161, TC-185 (features/status.feature)
+- [ ] T087 [P] [US6] [api] Bind the `@api` scenarios of features/status.feature in `tests/contract/test_status_cli.py` with steps in `tests/contract/steps/status_steps.py`: TC-120, TC-121, TC-122, TC-123 (marker `slow`), TC-182
 
 ### Implementation for User Story 6
 
-- [ ] T071 [US6] Implement `src/strikelens/marketdata/status.py`: symbol status and universe summary from `security`, `daily_bar`, `quality_item`, `ingestion_run`, `corporate_action` and `index_membership` (FR-030, FR-031)
-- [ ] T072 [US6] Add `strikelens data status SYMBOL [--json]` and `strikelens data summary [--json]` to `src/strikelens/cli/data.py` with the layout in contracts/cli.md
+- [ ] T088 [US6] Implement `src/strikelens/marketdata/status.py`: symbol status (delisted date, history status, indexes and their notices) and universe summary (current or stale by FR-032b, plus the gap, quarantine and stale-price flags) from `security`, `daily_bar`, `quality_item`, `ingestion_run`, `corporate_action` and `index_membership` (FR-030, FR-031)
+- [ ] T089 [US6] Add `strikelens data status SYMBOL [--json]` and `strikelens data summary [--json]` to `src/strikelens/cli/data.py` with the layout in contracts/cli.md
 
 **Checkpoint**: The owner can see data problems early.
 
@@ -245,23 +273,26 @@ status. Check each fact.
 
 ## Phase 9: User Story 7 - Intraday bars for watchlist stocks (Priority: P3)
 
-**Goal**: The watchlist symbols get 5-minute and 1-hour bars for the regular session, with the
-same calendar, provenance and quality checks as daily bars.
+**Goal**: The watchlist symbols get 5-minute bars for the regular session and 1-hour bars built
+from them, with the same calendar, provenance, checks and read rules as daily bars.
 
 **Independent Test**: Add 2 symbols to the watchlist. Load recorded intraday data for an
 early-close day and a normal day. Check the bars and the checks.
 
 ### Tests for User Story 7 (write first, they must fail)
 
-- [ ] T073 [P] [US7] Record Alpaca intraday fixtures in `tests/fixtures/alpaca/intraday/` for a normal day and the early close on 2025-11-28, for the 5-minute and 1-hour intervals
-- [ ] T074 [P] [US7] Write integration tests in `tests/integration/test_intraday.py` for user story 7 scenarios 1 to 3: the refresh stores both intervals for watchlist symbols only; no bar starts at or after the early close; a symbol removed from the watchlist gets no new bars and keeps its stored bars; history depth follows `history.intraday_days`; `get_intraday_bars` needs `adjustment`
+- [ ] T090 [P] [US7] Record Alpaca 5-minute fixtures in `tests/fixtures/alpaca/intraday/` for 2025-11-26 (with one bad bar) and the early close on 2025-11-28 (with after-hours bars)
+- [ ] T091 [P] [US7] [unit] Intraday rules in `tests/unit/test_intraday.py`: TC-131, TC-134, TC-176, TC-190, TC-197 (features/intraday.feature)
+- [ ] T092 [P] [US7] [integration] Intraday refresh in `tests/integration/test_intraday.py`: TC-130, TC-132, TC-133, TC-164, TC-175 (features/intraday.feature)
+- [ ] T093 [P] [US7] [api] Bind the `@api` scenario of features/intraday.feature in `tests/contract/test_intraday_read.py` with steps in `tests/contract/steps/intraday_steps.py`: TC-135
 
 ### Implementation for User Story 7
 
-- [ ] T075 [US7] Add the `IntradayBarSource` method to `src/strikelens/marketdata/adapters/alpaca.py` for the `5m` and `1h` intervals
-- [ ] T076 [US7] Add the intraday writes to `src/strikelens/marketdata/store/repositories.py` by (data-model.md `intraday_bar.sid`, `intraday_bar.interval`, `intraday_bar.start_utc`), with the revision logic of T058, and reject a bar whose data-model.md `intraday_bar.start_utc` is not inside the regular session of its day
-- [ ] T077 [US7] Add the intraday refresh to `src/strikelens/marketdata/ingest/refresh.py` and the `--intraday` option to `strikelens data refresh` in `src/strikelens/cli/data.py`; run the quality checks on intraday bars
-- [ ] T078 [US7] Add `get_intraday_bars` to `src/strikelens/marketdata/api.py` with the same adjustment, quarantine and stale rules as daily bars
+- [ ] T094 [US7] Add the `IntradayBarSource` method for the `5m` interval to `src/strikelens/marketdata/adapters/alpaca.py`
+- [ ] T095 [US7] Add the intraday writes to `src/strikelens/marketdata/store/repositories.py` by (data-model.md `intraday_bar.sid`, `intraday_bar.interval`, `intraday_bar.start_utc`), with the revision logic of T071; reject a bar whose data-model.md `intraday_bar.start_utc` is not inside the regular session, or whose interval has not ended
+- [ ] T096 [US7] Build the 1-hour bars from the 5-minute bars in `src/strikelens/marketdata/ingest/intraday.py`: hours counted from the session open, the last hour ends at the close, no hour bar when one of its 5-minute bars is missing or quarantined (FR-009a)
+- [ ] T097 [US7] Add the intraday refresh to `src/strikelens/marketdata/ingest/refresh.py` and the `--intraday` option to `strikelens data refresh` in `src/strikelens/cli/data.py`: watchlist symbols only, depth from `history.intraday_days` in calendar days, the quality checks on intraday bars
+- [ ] T098 [US7] Add `get_intraday_bars` to `src/strikelens/marketdata/api.py` with the same adjustment, quarantine and stale rules as daily bars
 
 **Checkpoint**: All user stories work alone.
 
@@ -269,15 +300,14 @@ early-close day and a normal day. Check the bars and the checks.
 
 ## Phase 10: Polish & Cross-Cutting Concerns
 
-**Purpose**: Checks and documents that cover more than one story
+**Purpose**: Documents and the final checks.
 
-- [ ] T079 [P] Write a guard test in `tests/unit/test_package_rules.py`: no `print(` in `src/strikelens/` (constitution VII); no API key pattern in the repository files; no vendor module import outside `marketdata/adapters/` and `calendar/`
-- [ ] T080 [P] Write a timing test in `tests/integration/test_refresh_performance.py` (marker `slow`): a refresh of 1,100 symbols with fake adapters and no rate-limit waits finishes in less than 5 minutes, so that the real refresh can meet SC-004 within the vendor limits
-- [ ] T081 [P] Add a "Market data" section to `README.md`: set-up, `.env` keys, the `strikelens data` commands, and the free-source limits
-- [ ] T082 [P] Update `docs/HANDOFF.md` with the status of spec 001, the decisions of the clarify and plan steps, and the next step (spec 002)
-- [ ] T083 Write a constitution PATCH proposal in `docs/proposals/constitution-exact-decimal-prices.md` for the owner to review: allow exact `DECIMAL` prices with 4 decimal places (plan.md Complexity Tracking). Do not change `.specify/memory/constitution.md` without the owner's approval
-- [ ] T084 Run `ruff check`, `ruff format --check`, `mypy --strict src/` and `pytest --cov` and fix all findings until the coverage is 80% or more
-- [ ] T085 Run quickstart.md Part A and record the result in `specs/001-market-data-platform/quickstart.md`. Part B is a manual check for the owner
+- [ ] T099 [P] Add a "Market data" section to `README.md`: set-up, `.env` keys, the `strikelens data` commands, and the free-source limits
+- [ ] T100 [P] Update `docs/HANDOFF.md` with the status of spec 001, the decisions (decisions.md), and the next step (spec 002)
+- [ ] T101 [P] Write a constitution PATCH proposal in `docs/proposals/constitution-exact-decimal-prices.md` for the owner: allow exact `DECIMAL` prices with 4 decimals (plan.md Complexity Tracking). Do not change `.specify/memory/constitution.md` without the owner's approval
+- [ ] T102 Run `scripts/check_traceability.py` and fix each case that has no test, two tests, or no binding
+- [ ] T103 Run `ruff check`, `ruff format --check`, `mypy --strict`, the lint scripts and `pytest --cov` (with `-m slow`), and fix all findings until the coverage is 80% or more
+- [ ] T104 Run quickstart.md Part A and record the result in quickstart.md. Part B holds the manual checks TC-140, TC-141 and TC-142 (features/manual.feature); the owner runs them with the real sources
 
 ---
 
@@ -285,7 +315,7 @@ early-close day and a normal day. Check the bars and the checks.
 
 ### Phase Dependencies
 
-- **Setup (Phase 1)**: no dependencies.
+- **Setup (Phase 1)**: no dependencies. T008 is owner work and blocks nothing.
 - **Foundational (Phase 2)**: needs Setup. Blocks all user stories.
 - **User stories (Phases 3 to 9)**: need Foundational. Do them in priority order:
   US1 → US2 → US3 → US4 → US5 → US6 → US7.
@@ -294,11 +324,11 @@ early-close day and a normal day. Check the bars and the checks.
 ### User Story Dependencies
 
 - **US1 (P1)**: needs only Foundational.
-- **US2 (P1)**: needs only Foundational (the calendar adapter T016). It can run in parallel with US1.
-- **US3 (P1)**: needs US1 (bars to check, and the fallback flow T035).
+- **US2 (P1)**: needs only Foundational (the calendar adapter T022). It can run in parallel with US1.
+- **US3 (P1)**: needs US1 (bars to check, and the fallback flow T043).
 - **US4 (P2)**: needs US1 and US3 (the refresh runs the checks).
-- **US5 (P2)**: needs only Foundational for T062–T068. T069 changes the backfill and the refresh, so it needs US1 and US4.
-- **US6 (P2)**: needs US1 and US3. It shows membership and refresh data when US4 and US5 are done.
+- **US5 (P2)**: needs only Foundational for T076–T084. T084 changes `get_daily_bars` (US1) and T085 changes the backfill and the refresh, so they need US1 and US4.
+- **US6 (P2)**: needs US1 and US3. Its membership and refresh facts need US4 and US5.
 - **US7 (P3)**: needs US1, US3 and US4 (it extends the refresh).
 
 ### Within Each User Story
@@ -310,13 +340,15 @@ early-close day and a normal day. Check the bars and the checks.
 
 ### Parallel Opportunities
 
-- Setup: T002–T005.
-- Foundational tests: T006–T010. Foundational implementation: T012, T014–T019.
-- US1: tests T024–T030 together; then T031, T032 and T033 together.
+- Setup: T002–T008.
+- Foundational tests: T009–T016. Foundational implementation: T018, T020–T025.
+- US1: tests T030–T038 together; then T039, T040 and T041 together.
 - US2 can run at the same time as US1.
-- US3: tests T045–T048 together.
-- US5: T062–T064 together; then T065 and T066 together.
-- Polish: T079–T082 together.
+- US3: tests T051–T057 together.
+- US4: tests T065–T070 together.
+- US5: tests T076–T080 together; then T081 and T082 together.
+- US7: tests T090–T093 together.
+- Polish: T099–T101 together.
 
 ---
 
@@ -324,11 +356,10 @@ early-close day and a normal day. Check the bars and the checks.
 
 ```bash
 # All tests for user story 1 together:
-Task: "Adjustment tests in tests/unit/test_adjustment.py"
-Task: "Alpaca adapter contract tests in tests/contract/test_alpaca_adapter.py"
-Task: "Tiingo adapter contract tests in tests/contract/test_tiingo_adapter.py"
-Task: "Backfill integration tests in tests/integration/test_backfill.py"
-Task: "Read API contract tests in tests/contract/test_read_api.py"
+Task: "Adjustment math in tests/unit/test_adjustment.py (TC-030 to TC-038, TC-152)"
+Task: "Adapters with recorded responses in tests/integration/test_adapters.py (TC-051, TC-052, TC-056)"
+Task: "Backfill runs in tests/integration/test_backfill.py"
+Task: "Bind the US1 read-api scenarios in tests/contract/test_read_api.py"
 
 # Then the independent implementation parts together:
 Task: "Factor math in src/strikelens/marketdata/adjustment.py"
@@ -340,8 +371,9 @@ Task: "Tiingo adapter in src/strikelens/marketdata/adapters/tiingo.py"
 
 ```bash
 Task: "Membership fixtures in tests/fixtures/membership/"
-Task: "Membership adapter contract tests in tests/contract/test_membership_adapters.py"
-Task: "Membership integration tests in tests/integration/test_membership.py"
+Task: "Membership build rules in tests/unit/test_membership.py"
+Task: "Membership with the store in tests/integration/test_membership.py"
+Task: "Bind the membership api scenarios in tests/contract/test_membership.py"
 # then
 Task: "Change-list parsers in src/strikelens/marketdata/adapters/membership_change_list.py"
 Task: "ETF holdings parser in src/strikelens/marketdata/adapters/membership_etf_holdings.py"
@@ -362,7 +394,7 @@ Task: "ETF holdings parser in src/strikelens/marketdata/adapters/membership_etf_
 
 1. Setup + Foundational → the foundation is ready.
 2. US1 → raw and adjusted history (MVP).
-3. US2 → calendar correct for all edge cases.
+3. US2 → calendar API and CLI.
 4. US3 → clean data with quarantine.
 5. US4 → the data stays current each day.
 6. US5 → past index members for backtests.
@@ -373,10 +405,9 @@ Task: "ETF holdings parser in src/strikelens/marketdata/adapters/membership_etf_
 
 ## Notes
 
-- [P] tasks use different files and have no dependency on an open task.
-- The [Story] label links each task to its user story.
+- [P] tasks use different files and have no dependency on an open task. Test tasks that share a
+  steps file (`read_api_steps.py`, `calendar_steps.py`) add their own steps to it; merge with care.
 - Check that each test fails before you write the code for it.
 - Commit after each task or each small group of tasks.
-- Stop at any checkpoint and test the story alone.
-- Tests never call a real vendor. Part B of quickstart.md is the only real-source check, and the
-  owner runs it by hand.
+- Tests never call a real vendor. T008 and quickstart.md Part B are the only real-source work,
+  and the owner does them by hand.
