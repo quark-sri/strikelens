@@ -26,7 +26,7 @@ commands for backfill, refresh, status and quarantine review.
 **Storage**: One local DuckDB file, `data/marketdata.duckdb` (ignored by git). See
 [research.md R8](./research.md).
 
-**Testing**: `pytest`, `pytest-cov`, `respx` (recorded HTTP), `freezegun`, `hypothesis`
+**Testing**: `pytest`, `pytest-bdd` (the `@api` scenarios in `features/`), `pytest-cov`, `respx` (recorded HTTP), `freezegun`, `hypothesis`
 (adjustment math and OHLC rules); `ruff`; `mypy --strict`
 
 **Target Platform**: The owner's local computer (macOS; Linux works too) (D5)
@@ -120,6 +120,7 @@ src/strikelens/
 │   │   ├── backfill.py                  # resumable (checkpoint)
 │   │   ├── refresh.py                   # idempotent, revisions
 │   │   ├── fallback.py                  # primary → fallback, cross-check
+│   │   ├── intraday.py                  # 1-hour bars built from 5-minute bars (FR-009a)
 │   │   └── membership.py
 │   ├── quality/
 │   │   ├── checks.py                    # one function for each check
@@ -128,17 +129,25 @@ src/strikelens/
 └── cli/
     ├── main.py
     └── data.py                          # `strikelens data ...`
+scripts/
+├── check_traceability.py                # each TC in features/ has exactly one test
+└── lint_*.py                            # lint cases (vendor imports, session times, package rules)
 tests/
+├── conftest.py                          # frozen clock, HTTP block, pytest-bdd tag hook
+├── fakes.py                             # fakes typed against the ports
+├── builders.py                          # store builder with named states
 ├── fixtures/                            # recorded vendor JSON, calendar tables, membership files
 ├── unit/
 ├── integration/                         # service + DuckDB in a temp folder + fake adapters
-└── contract/                            # read API and CLI JSON output
+└── contract/                            # pytest-bdd: read API and CLI scenarios
+    └── steps/                           # step definitions, one file for each area
 ```
 
 **Structure Decision**: One package `src/strikelens/`, as `docs/HANDOFF.md` and TECH_NOTES
 require. `calendar/` and `core/` are outside `marketdata/` because later specs use them too.
 Tests use three levels: unit, integration (with a real temporary DuckDB file and fake vendor
-adapters) and contract (public read API and CLI).
+adapters) and contract (public read API and CLI, bound with pytest-bdd from `features/`).
+Static checks (`@lint` cases) run as CI scripts. See test-cases.md Conventions.
 
 ## Key Design Points
 
