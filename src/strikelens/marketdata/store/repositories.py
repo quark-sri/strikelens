@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -46,6 +47,18 @@ class SecurityRow:
     external_ids: dict[str, str]
     source: str
     retrieved_at: datetime
+
+
+@dataclass(frozen=True)
+class DailyBarRow:
+    sid: int
+    session_date: date
+    prices: tuple[Decimal, Decimal, Decimal, Decimal]
+    volume: int
+    source: str
+    retrieved_at: datetime
+    quality_status: str = "clean"
+    quality_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -281,6 +294,334 @@ class Repository:
     def last_run(self, run_type: RunType) -> RunRow | None:
         runs = self.runs(run_type)
         return runs[-1] if runs else None
+
+    # --- securities from vendor data (T042) ---------------------------------------------------
+
+    def ensure_security(
+        self,
+        ticker: str,
+        *,
+        security_type: str,
+        name: str,
+        source: str,
+        retrieved_at: datetime,
+        valid_from: date,
+        external_ids: dict[str, str] | None = None,
+        exchange: str | None = None,
+    ) -> int:
+        """Return the sid that uses ``ticker`` now. Create the security when it is new."""
+        for src, ext in (external_ids or {}).items():
+            sid = self.find_by_external_id(src, ext)
+            if sid is not None:
+                return sid
+        sid = self.resolve_latest(ticker)
+        if sid is not None:
+            return sid
+        sid = self.create_security(
+            security_type=security_type,
+            name=name,
+            source=source,
+            retrieved_at=retrieved_at,
+            exchange=exchange,
+            external_ids=external_ids,
+        )
+        self.add_ticker_period(
+            TickerPeriod(ticker.upper(), sid, valid_from, None),
+            source=source,
+            retrieved_at=retrieved_at,
+        )
+        return sid
+
+    # --- daily bars (FR-006, FR-018, FR-022) --------------------------------------------------
+
+    def get_daily_bar(self, sid: int, day: date) -> tuple[Any, ...] | None:
+        return self.store.one(
+            "SELECT open, high, low, close, volume, source, retrieved_at, quality_status, "
+            "quality_note FROM daily_bar WHERE sid = ? AND session_date = ?",
+            [sid, day],
+        )
+
+    def upsert_daily_bar(
+        self,
+        sid: int,
+        day: date,
+        prices: tuple[Decimal, Decimal, Decimal, Decimal],
+        volume: int,
+        *,
+        source: str,
+        retrieved_at: datetime,
+        run_id: str | None,
+        quality_status: str = "clean",
+        quality_note: str | None = None,
+    ) -> str:
+        """Write one daily bar. Return "added", "changed" or "same".
+
+        A changed bar keeps its old values in ``bar_revision`` (FR-018). The write is
+        idempotent: the same values give "same" and change nothing.
+        """
+        old = self.get_daily_bar(sid, day)
+        new_values: dict[str, Any] = {
+            "open": prices[0],
+            "high": prices[1],
+            "low": prices[2],
+            "close": prices[3],
+            "volume": volume,
+            "source": source,
+        }
+        if old is None:
+            self.store.query(
+                "INSERT INTO daily_bar (sid, session_date, open, high, low, close, volume, "
+                "source, retrieved_at, quality_status, quality_note, run_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    sid,
+                    day,
+                    *prices,
+                    volume,
+                    source,
+                    retrieved_at,
+                    quality_status,
+                    quality_note,
+                    run_id,
+                ],
+            )
+            return "added"
+        old_values: dict[str, Any] = {
+            "open": old[0],
+            "high": old[1],
+            "low": old[2],
+            "close": old[3],
+            "volume": old[4],
+            "source": old[5],
+        }
+        same_prices = all(
+            Decimal(old_values[k]) == Decimal(new_values[k])
+            for k in ("open", "high", "low", "close")
+        )
+        if same_prices and old_values["volume"] == volume and old[7] == quality_status:
+            return "same"
+        self.store.query(
+            "INSERT INTO bar_revision "
+            "(sid, session_date, old_values, new_values, changed_at, run_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                sid,
+                day,
+                to_json(old_values | {"retrieved_at": old[6], "quality_status": old[7]}),
+                to_json(
+                    new_values | {"retrieved_at": retrieved_at, "quality_status": quality_status}
+                ),
+                self.store.clock.now(),
+                run_id,
+            ],
+        )
+        self.store.query(
+            "UPDATE daily_bar SET open = ?, high = ?, low = ?, close = ?, volume = ?, source = ?, "
+            "retrieved_at = ?, quality_status = ?, quality_note = ?, run_id = ? "
+            "WHERE sid = ? AND session_date = ?",
+            [*prices, volume, source, retrieved_at, quality_status, quality_note, run_id, sid, day],
+        )
+        return "changed"
+
+    def write_daily_bars(self, rows: Sequence[DailyBarRow], run_id: str | None) -> list[str]:
+        """Write many bars. Return "added", "changed" or "same" for each row, in order.
+
+        New keys go in with multi-row inserts. A key that exists goes through
+        ``upsert_daily_bar``, so a change keeps a revision.
+        """
+        if not rows:
+            return []
+        sids = sorted({r.sid for r in rows})
+        days = [r.session_date for r in rows]
+        existing = {
+            (int(s), d)
+            for s, d in self.store.query(
+                "SELECT sid, session_date FROM daily_bar WHERE sid IN "
+                f"({', '.join('?' for _ in sids)}) AND session_date BETWEEN ? AND ?",
+                [*sids, min(days), max(days)],
+            )
+        }
+        outcomes: list[str] = []
+        new: list[DailyBarRow] = []
+        for r in rows:
+            if (r.sid, r.session_date) in existing:
+                outcomes.append(
+                    self.upsert_daily_bar(
+                        r.sid,
+                        r.session_date,
+                        r.prices,
+                        r.volume,
+                        source=r.source,
+                        retrieved_at=r.retrieved_at,
+                        run_id=run_id,
+                        quality_status=r.quality_status,
+                        quality_note=r.quality_note,
+                    )
+                )
+            else:
+                existing.add((r.sid, r.session_date))
+                new.append(r)
+                outcomes.append("added")
+        for i in range(0, len(new), 500):
+            chunk = new[i : i + 500]
+            params: list[Any] = []
+            for r in chunk:
+                params.extend([r.sid, r.session_date, *r.prices, r.volume, r.source])
+                params.extend([r.retrieved_at, r.quality_status, r.quality_note, run_id])
+            self.store.query(
+                "INSERT INTO daily_bar (sid, session_date, open, high, low, close, volume, "
+                "source, retrieved_at, quality_status, quality_note, run_id) VALUES "
+                + ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(chunk)),
+                params,
+            )
+        return outcomes
+
+    def bar_days(self, sid: int, start: date, end: date) -> list[date]:
+        """The session dates that have a stored bar, of any quality status."""
+        return [
+            r[0]
+            for r in self.store.query(
+                "SELECT session_date FROM daily_bar WHERE sid = ? AND session_date BETWEEN ? AND ? "
+                "ORDER BY session_date",
+                [sid, start, end],
+            )
+        ]
+
+    # --- corporate actions (FR-007) -----------------------------------------------------------
+
+    def upsert_action(
+        self,
+        sid: int,
+        *,
+        action_type: str,
+        ex_date: date,
+        source: str,
+        retrieved_at: datetime,
+        known_at: datetime,
+        split_from: int | None = None,
+        split_to: int | None = None,
+        cash_amount: Decimal | None = None,
+        announced_on: date | None = None,
+        related_sid: int | None = None,
+        needs_review: bool = False,
+        run_id: str | None = None,
+    ) -> tuple[int, bool]:
+        """Write an action by its key (sid, type, ex-date). Return (action_id, created)."""
+        row = self.store.one(
+            "SELECT action_id, split_from, split_to, cash_amount FROM corporate_action "
+            "WHERE sid = ? AND action_type = ? AND ex_date = ?",
+            [sid, action_type, ex_date],
+        )
+        if row is not None:
+            same = (row[1], row[2]) == (split_from, split_to) and (
+                (row[3] is None and cash_amount is None)
+                or (
+                    row[3] is not None
+                    and cash_amount is not None
+                    and Decimal(row[3]) == cash_amount
+                )
+            )
+            if not same:
+                self.store.query(
+                    "UPDATE corporate_action SET split_from = ?, split_to = ?, cash_amount = ?, "
+                    "needs_review = ?, known_at = ?, source = ?, retrieved_at = ?, run_id = ? "
+                    "WHERE action_id = ?",
+                    [
+                        split_from,
+                        split_to,
+                        cash_amount,
+                        needs_review,
+                        known_at,
+                        source,
+                        retrieved_at,
+                        run_id,
+                        row[0],
+                    ],
+                )
+            return int(row[0]), False
+        created = self.store.one(
+            "INSERT INTO corporate_action (sid, action_type, ex_date, announced_on, split_from, "
+            "split_to, cash_amount, related_sid, needs_review, known_at, source, retrieved_at, "
+            "run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING action_id",
+            [
+                sid,
+                action_type,
+                ex_date,
+                announced_on,
+                split_from,
+                split_to,
+                cash_amount,
+                related_sid,
+                needs_review,
+                known_at,
+                source,
+                retrieved_at,
+                run_id,
+            ],
+        )
+        assert created is not None
+        return int(created[0]), True
+
+    # --- quality items (FR-024, FR-027) -------------------------------------------------------
+
+    def add_quality_item(
+        self,
+        *,
+        sid: int | None,
+        target: str,
+        target_key: dict[str, Any],
+        check_name: str,
+        severity: str,
+        reason: str,
+        values: dict[str, Any],
+        run_id: str | None,
+    ) -> int | None:
+        """Open a quality item. An open item for the same target and check is not repeated."""
+        key = to_json(target_key)
+        exists = self.store.one(
+            "SELECT item_id FROM quality_item WHERE sid IS NOT DISTINCT FROM ? AND target = ? "
+            "AND target_key = CAST(? AS JSON) AND check_name = ? AND status = 'open'",
+            [sid, target, key, check_name],
+        )
+        if exists is not None:
+            return None
+        row = self.store.one(
+            "INSERT INTO quality_item (sid, target, target_key, check_name, severity, reason, "
+            '"values", found_at, run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING item_id',
+            [
+                sid,
+                target,
+                key,
+                check_name,
+                severity,
+                reason,
+                to_json(values),
+                self.store.clock.now(),
+                run_id,
+            ],
+        )
+        assert row is not None
+        return int(row[0])
+
+    def open_items(self, sid: int | None = None) -> list[dict[str, Any]]:
+        cols = "item_id, sid, target, target_key, check_name, severity, reason, found_at, status"
+        if sid is None:
+            rows = self.store.query(
+                f"SELECT {cols} FROM quality_item WHERE status = 'open' ORDER BY item_id"
+            )
+        else:
+            rows = self.store.query(
+                f"SELECT {cols} FROM quality_item WHERE status = 'open' AND sid = ? "
+                "ORDER BY item_id",
+                [sid],
+            )
+        names = [c.strip() for c in cols.split(",")]
+        out = []
+        for r in rows:
+            item = dict(zip(names, r, strict=True))
+            item["target_key"] = from_json(item["target_key"])
+            out.append(item)
+        return out
 
 
 def _security(row: tuple[Any, ...]) -> SecurityRow:

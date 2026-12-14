@@ -1,0 +1,29 @@
+"""Read API (tasks T038; features/read-api.feature). TC-101 is bound when all functions exist."""
+
+from __future__ import annotations
+
+from pytest_bdd import scenario
+
+from tests.contract.steps.read_api_steps import *  # noqa: F403
+
+FEATURE = "read-api.feature"
+
+
+@scenario(FEATURE, "A read with no adjustment is rejected and the error names the allowed values")
+def test_no_adjustment() -> None:
+    """TC-102."""
+
+
+@scenario(FEATURE, "The result names the adjustment that was asked for")
+def test_result_names_adjustment() -> None:
+    """TC-192."""
+
+
+@scenario(FEATURE, "A plain string adjustment is accepted")
+def test_plain_string() -> None:
+    """TC-193."""
+
+
+@scenario(FEATURE, "An unknown symbol gives a notice, not an error")
+def test_unknown_symbol() -> None:
+    """TC-191."""

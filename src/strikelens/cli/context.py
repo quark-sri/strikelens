@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
@@ -13,9 +14,12 @@ from typing import Any, NoReturn
 import typer
 
 from strikelens.cli.report import render_text
+from strikelens.cli.wiring import Sources, calendar_for, real_sources
 from strikelens.config.marketdata import ConfigError, MarketDataConfig, load_config
 from strikelens.core.clock import Clock, SystemClock
 from strikelens.core.logging import configure_logging
+from strikelens.marketdata.ports import TradingCalendar
+from strikelens.marketdata.store.db import Store, StoreLockedError
 
 
 class ExitCode(IntEnum):
@@ -35,6 +39,9 @@ class AppContext:
     log_dir: Path
     clock: Clock = field(default_factory=SystemClock)
     env: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
+    # Tests set these to fakes through ``context_hook``.
+    calendar: TradingCalendar | None = None
+    sources_factory: Callable[[AppContext], Sources] | None = None
     _config: MarketDataConfig | None = None
 
     def config(self) -> MarketDataConfig:
@@ -46,6 +53,32 @@ class AppContext:
                 fail(ExitCode.CONFIG, f"configuration error: {exc}")
             configure_logging(self.log_dir)
         return self._config
+
+    def get_calendar(self) -> TradingCalendar:
+        if self.calendar is None:
+            self.calendar = calendar_for(self.config())
+        return self.calendar
+
+    def sources(self) -> Sources:
+        """The vendor sources. A missing secret exits with code 3."""
+        if self.sources_factory is not None:
+            return self.sources_factory(self)
+        try:
+            return real_sources(self.config(), dict(self.env), self.clock, self.get_calendar())
+        except ConfigError as exc:
+            fail(ExitCode.CONFIG, f"configuration error: {exc}")
+
+    @contextmanager
+    def writer_store(self) -> Iterator[Store]:
+        """Open the store for writing. When another job holds the lock, exit with code 4."""
+        try:
+            store = Store.open(Path(self.config().store.path), writer=True, clock=self.clock)
+        except StoreLockedError as exc:
+            fail(ExitCode.LOCKED, f"store locked: {exc}")
+        try:
+            yield store
+        finally:
+            store.close()
 
 
 # Tests replace this hook to give the CLI a fake clock, fake sources or a test environment.

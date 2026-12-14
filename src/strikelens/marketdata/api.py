@@ -1,0 +1,399 @@
+"""Market data read API for other features (contracts/read-api.md).
+
+Other features use only these functions. They never read the database directly. The
+functions only read; they never call a vendor (Rule 8).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from strikelens.core.clock import Clock, SystemClock
+from strikelens.core.timeutil import require_aware
+from strikelens.marketdata.adjustment import AdjAction, PriceBar, adjust, to_adjustment
+from strikelens.marketdata.domain import (
+    Action,
+    ActionsResult,
+    Adjustment,
+    Bar,
+    BarsResult,
+    InvalidRequestError,
+    Notice,
+    NoticeCode,
+)
+from strikelens.marketdata.ingest.backfill import last_closed_session
+from strikelens.marketdata.ports import TradingCalendar
+from strikelens.marketdata.store.db import Store
+from strikelens.marketdata.store.repositories import Repository, from_json
+
+__all__ = [
+    "Adjustment",
+    "MarketDataReader",
+    "get_corporate_actions",
+    "get_daily_bars",
+    "use_reader",
+]
+
+
+class _Missing:
+    """The default of ``adjustment``: a call that does not name one fails (Rule 1)."""
+
+    def __repr__(self) -> str:
+        return "<no adjustment>"
+
+
+_MISSING: Any = _Missing()
+READABLE = ("clean", "confirmed_large_move", "accepted_by_owner")
+
+
+def _check_range(start: date, end: date) -> None:
+    if start > end:
+        raise InvalidRequestError(f"start {start} is after end {end}")
+
+
+class MarketDataReader:
+    """The read functions on one store. The module functions use a default reader."""
+
+    def __init__(self, store: Store, calendar: TradingCalendar, clock: Clock | None = None):
+        self.store = store
+        self.repo = Repository(store)
+        self.calendar = calendar
+        self.clock = clock or SystemClock()
+
+    def _as_of(self, as_of: datetime | None) -> datetime:
+        return self.clock.now() if as_of is None else require_aware(as_of)
+
+    def _sid(self, ticker: str, end: date) -> int | None:
+        return self.repo.resolve(ticker, end) or self.repo.resolve_latest(ticker)
+
+    # --- daily bars -----------------------------------------------------------------------
+
+    def _bars_at(self, sid: int, start: date, end: date, as_of: datetime) -> list[dict[str, Any]]:
+        """The bars of ``sid`` as they were at ``as_of`` (Rule 4): newer values give way to
+        the old values of the first revision after ``as_of``."""
+        out: list[dict[str, Any]] = []
+        rows = self.store.query(
+            "SELECT session_date, open, high, low, close, volume, source, retrieved_at, "
+            "quality_status FROM daily_bar WHERE sid = ? AND session_date BETWEEN ? AND ? "
+            "ORDER BY session_date",
+            [sid, start, end],
+        )
+        for day, o, h, lo, c, v, source, retrieved_at, status in rows:
+            values: dict[str, Any] | None = {
+                "open": o,
+                "high": h,
+                "low": lo,
+                "close": c,
+                "volume": v,
+                "source": source,
+                "retrieved_at": retrieved_at,
+                "quality_status": status,
+            }
+            if retrieved_at > as_of:
+                rev = self.store.one(
+                    "SELECT old_values FROM bar_revision WHERE sid = ? AND session_date = ? "
+                    "AND changed_at > ? ORDER BY changed_at LIMIT 1",
+                    [sid, day, as_of],
+                )
+                values = None
+                if rev is not None:
+                    old = from_json(rev[0])
+                    old_at = datetime.fromisoformat(old["retrieved_at"])
+                    if old_at <= as_of:
+                        values = {
+                            "open": Decimal(old["open"]),
+                            "high": Decimal(old["high"]),
+                            "low": Decimal(old["low"]),
+                            "close": Decimal(old["close"]),
+                            "volume": int(old["volume"]),
+                            "source": old["source"],
+                            "retrieved_at": old_at,
+                            "quality_status": old.get("quality_status", "clean"),
+                        }
+            if values is not None:
+                values["session_date"] = day
+                out.append(values)
+        return out
+
+    def _actions_at(self, sid: int, as_of: datetime) -> tuple[list[AdjAction], list[date]]:
+        """Known actions for the adjustment, and the ex-dates of quarantined actions."""
+        quarantined = {
+            int(from_json(r[0])["action_id"])
+            for r in self.store.query(
+                "SELECT target_key FROM quality_item WHERE sid = ? AND target = 'corporate_action' "
+                "AND severity = 'quarantine' AND status = 'open'",
+                [sid],
+            )
+        }
+        used: list[AdjAction] = []
+        left_out: list[date] = []
+        for action_id, kind, ex, s_from, s_to, cash, known_at in self.store.query(
+            "SELECT action_id, action_type, ex_date, split_from, split_to, cash_amount, known_at "
+            "FROM corporate_action WHERE sid = ? AND known_at <= ? ORDER BY ex_date",
+            [sid, as_of],
+        ):
+            if int(action_id) in quarantined:
+                left_out.append(ex)
+                continue
+            ex_open = self.calendar.open_close_utc(ex)[0] if self.calendar.is_session(ex) else None
+            used.append(
+                AdjAction(
+                    kind,
+                    ex,
+                    split_from=s_from,
+                    split_to=s_to,
+                    cash_amount=Decimal(cash) if cash is not None else None,
+                    known_at=known_at,
+                    ex_open_utc=ex_open,
+                )
+            )
+        return used, left_out
+
+    def _prev_closes(
+        self, sid: int, actions: Sequence[AdjAction], as_of: datetime
+    ) -> dict[date, Decimal]:
+        out: dict[date, Decimal] = {}
+        for a in actions:
+            if a.cash_amount is None:
+                continue
+            row = self.store.one(
+                "SELECT close FROM daily_bar WHERE sid = ? AND session_date < ? "
+                "AND retrieved_at <= ? AND quality_status IN ('clean', 'confirmed_large_move', "
+                "'accepted_by_owner') ORDER BY session_date DESC LIMIT 1",
+                [sid, a.ex_date, as_of],
+            )
+            if row is not None:
+                out[a.ex_date] = Decimal(row[0])
+        return out
+
+    def _last_readable(self, sid: int, as_of: datetime) -> date | None:
+        row = self.store.one(
+            "SELECT max(session_date) FROM daily_bar WHERE sid = ? AND retrieved_at <= ? "
+            "AND quality_status IN ('clean', 'confirmed_large_move', 'accepted_by_owner')",
+            [sid, as_of],
+        )
+        return row[0] if row else None
+
+    def get_daily_bars(
+        self,
+        symbols: Sequence[str],
+        start: date,
+        end: date,
+        *,
+        adjustment: Adjustment = _MISSING,
+        as_of: datetime | None = None,
+    ) -> BarsResult:
+        adj = to_adjustment(adjustment)
+        _check_range(start, end)
+        moment = self._as_of(as_of)
+        bars: list[Bar] = []
+        notices: list[Notice] = []
+        unknown: list[str] = []
+        stale: list[str] = []
+        last_dates: list[date] = []
+        try:
+            last_closed: date | None = last_closed_session(self.calendar, moment)
+        except InvalidRequestError:
+            last_closed = None
+        for symbol in symbols:
+            ticker = symbol.upper()
+            sid = self._sid(ticker, end)
+            security = self.repo.get_security(sid) if sid is not None else None
+            if sid is None or security is None:
+                unknown.append(ticker)
+                continue
+            if security.history_status == "not_available":
+                notices.append(
+                    Notice(
+                        NoticeCode.HISTORY_NOT_AVAILABLE,
+                        f"no source has history for {ticker}",
+                        symbols=(ticker,),
+                    )
+                )
+            rows = self._bars_at(sid, start, end, moment)
+            readable = [r for r in rows if r["quality_status"] in READABLE]
+            held = [r["session_date"] for r in rows if r["quality_status"] == "quarantined"]
+            if held:
+                notices.append(
+                    Notice(
+                        NoticeCode.QUARANTINED_GAP,
+                        f"{ticker}: {len(held)} quarantined bar(s) left out",
+                        symbols=(ticker,),
+                        dates=tuple(held),
+                    )
+                )
+            actions, left_out = (
+                self._actions_at(sid, moment) if adj is not Adjustment.RAW else ([], [])
+            )
+            if left_out:
+                notices.append(
+                    Notice(
+                        NoticeCode.QUARANTINED_ACTION,
+                        f"{ticker}: a quarantined corporate action is not in the adjustment",
+                        symbols=(ticker,),
+                        dates=tuple(left_out),
+                    )
+                )
+            price_bars = [
+                PriceBar(r["session_date"], r["open"], r["high"], r["low"], r["close"], r["volume"])
+                for r in readable
+            ]
+            adjusted = adjust(
+                price_bars,
+                actions,
+                adj,
+                as_of=moment,
+                prev_close=self._prev_closes(sid, actions, moment),
+            )
+            for r, p in zip(readable, adjusted, strict=True):
+                bars.append(
+                    Bar(
+                        symbol=ticker,
+                        sid=sid,
+                        session_date=p.day,
+                        start_utc=None,
+                        open=p.open,
+                        high=p.high,
+                        low=p.low,
+                        close=p.close,
+                        volume=p.volume,
+                        source=r["source"],
+                        retrieved_at=r["retrieved_at"],
+                    )
+                )
+            delisted = security.delisted_on is not None and security.delisted_on <= moment.date()
+            last = self._last_readable(sid, moment)
+            if not delisted:
+                if last is not None:
+                    last_dates.append(last)
+                if (
+                    last_closed is not None
+                    and end >= last_closed
+                    and (last is None or last < last_closed)
+                ):
+                    stale.append(ticker)
+        if unknown:
+            notices.append(
+                Notice(
+                    NoticeCode.UNKNOWN_SYMBOL,
+                    f"unknown symbol(s): {', '.join(unknown)}",
+                    symbols=tuple(unknown),
+                )
+            )
+        if stale:
+            notices.append(
+                Notice(
+                    NoticeCode.STALE_DATA,
+                    f"no bar for the last closed session {last_closed}: {', '.join(stale)}",
+                    symbols=tuple(stale),
+                )
+            )
+        return BarsResult(
+            bars=tuple(bars),
+            adjustment=adj,
+            as_of=moment,
+            last_complete_session=min(last_dates) if last_dates else None,
+            notices=tuple(notices),
+        )
+
+    # --- corporate actions ----------------------------------------------------------------
+
+    def get_corporate_actions(
+        self, symbols: Sequence[str], start: date, end: date, *, as_of: datetime | None = None
+    ) -> ActionsResult:
+        _check_range(start, end)
+        moment = self._as_of(as_of)
+        out: list[Action] = []
+        unknown: list[str] = []
+        for symbol in symbols:
+            ticker = symbol.upper()
+            sid = self._sid(ticker, end)
+            if sid is None:
+                unknown.append(ticker)
+                continue
+            for kind, ex, s_from, s_to, cash, review, known_at, source in self.store.query(
+                "SELECT action_type, ex_date, split_from, split_to, cash_amount, needs_review, "
+                "known_at, source FROM corporate_action WHERE sid = ? AND ex_date BETWEEN ? AND ? "
+                "AND known_at <= ? ORDER BY ex_date, action_type",
+                [sid, start, end, moment],
+            ):
+                out.append(
+                    Action(
+                        symbol=ticker,
+                        sid=sid,
+                        action_type=kind,
+                        ex_date=ex,
+                        split_from=s_from,
+                        split_to=s_to,
+                        cash_amount=Decimal(cash) if cash is not None else None,
+                        needs_review=bool(review),
+                        known_at=known_at,
+                        source=source,
+                    )
+                )
+        notices = (
+            (
+                Notice(
+                    NoticeCode.UNKNOWN_SYMBOL,
+                    f"unknown symbol(s): {', '.join(unknown)}",
+                    symbols=tuple(unknown),
+                ),
+            )
+            if unknown
+            else ()
+        )
+        return ActionsResult(actions=tuple(out), as_of=moment, notices=notices)
+
+
+# --- module functions (the contract) -----------------------------------------------------------
+
+_reader: MarketDataReader | None = None
+
+
+def _default_reader() -> MarketDataReader:
+    """Open the store of the configuration read-only, once for each process."""
+    global _reader
+    if _reader is None:
+        import os
+        from pathlib import Path
+
+        from strikelens.calendar.xnys import XnysCalendar
+        from strikelens.config.marketdata import load_config
+
+        config = load_config(Path(os.environ.get("STRIKELENS_CONFIG", "config/marketdata.yaml")))
+        clock = SystemClock()
+        store = Store.open(Path(config.store.path), writer=False, clock=clock)
+        _reader = MarketDataReader(store, XnysCalendar(config.extra_closures), clock)
+    return _reader
+
+
+@contextmanager
+def use_reader(reader: MarketDataReader) -> Iterator[MarketDataReader]:
+    """Make ``reader`` the default reader inside the block (tests, other features)."""
+    global _reader
+    previous, _reader = _reader, reader
+    try:
+        yield reader
+    finally:
+        _reader = previous
+
+
+def get_daily_bars(
+    symbols: Sequence[str],
+    start: date,
+    end: date,
+    *,
+    adjustment: Adjustment = _MISSING,
+    as_of: datetime | None = None,
+) -> BarsResult:
+    return _default_reader().get_daily_bars(symbols, start, end, adjustment=adjustment, as_of=as_of)
+
+
+def get_corporate_actions(
+    symbols: Sequence[str], start: date, end: date, *, as_of: datetime | None = None
+) -> ActionsResult:
+    return _default_reader().get_corporate_actions(symbols, start, end, as_of=as_of)
