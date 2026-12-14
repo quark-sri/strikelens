@@ -36,11 +36,11 @@ hooks:
   after_plan:
     - command: speckit.qe.testdesign
       optional: false
-      priority: 1
+      priority: 2     # after the BMAD System Architect advice (priority 1)
       description: "Design test cases from the spec after the plan"
     - command: speckit.qe.testreview
       optional: false
-      priority: 2
+      priority: 3
       description: "Review the test cases and fix the findings"
   before_tasks:
     command: speckit.qe.gate

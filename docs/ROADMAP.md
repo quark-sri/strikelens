@@ -154,15 +154,22 @@ Use `/speckit-clarify` to close these decisions.
 
 Do these steps for each specification, in this order:
 
-1. `/speckit-specify <description>` — creates the branch and `specs/NNN-name/spec.md`.
-2. `/speckit-clarify` — closes open questions in the specification.
+1. `/speckit-specify <description>` — creates the branch and `specs/NNN-name/spec.md`. Then
+   the BMAD Business Analyst and Product Manager give read-only advice
+   (`reviews/spec-advice.md`). The owner decides on each finding.
+2. `/speckit-clarify` — closes open questions in the specification, including the accepted
+   advice.
 3. `/speckit-plan` — writes `plan.md`, `research.md`, `data-model.md` and `contracts/`.
-   Technology choices go here. Then the hooks of the `qe` extension run:
-   `/speckit-qe-testdesign` writes `test-cases.md` (test cases from the spec, each on a test
-   pyramid layer: unit, integration, api or ui), and `/speckit-qe-testreview` reviews them with
-   independent qestack reviewers and writes `test-case-review.md`.
-4. `/speckit-tasks` — writes `tasks.md`. It starts only when the test case review says ACCEPT.
-   Its test tasks cite the `TC-NNN` IDs.
+   Technology choices go here. Then the hooks run in this order:
+   1. The BMAD System Architect gives read-only advice on the design
+      (`reviews/architecture-advice.md`), and the UX Designer when the feature has a web UI.
+   2. `/speckit-qe-testdesign` writes `test-cases.md` (test cases from the spec, each on a
+      test pyramid layer: unit, integration, api or ui).
+   3. `/speckit-qe-testreview` reviews them with independent qestack reviewers and writes
+      `test-case-review.md`.
+4. `/speckit-tasks` — writes `tasks.md`. It starts only when the test case review says ACCEPT
+   and the test design is newer than the spec and the plan. Its test tasks cite the `TC-NNN`
+   IDs. Then the BMAD Product Owner can review the task slicing (optional).
 5. `/speckit-analyze` — checks that all files agree. It must show no CRITICAL issues.
 6. `/speckit-implement` — builds the feature, tests first.
 

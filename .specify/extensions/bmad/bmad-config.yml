@@ -1,0 +1,49 @@
+# Configuration for the bmad extension (BMAD advisers in the Spec Kit steps).
+# Each adviser is named by its role. The BMAD persona name is only for reference.
+
+advisers:
+  business-analyst:
+    role: "Business Analyst"
+    bmad_skill: "bmad-agent-analyst"        # BMAD persona name: Mary
+    step: after_specify
+    reviews: ["spec.md"]
+    focus: "Is the problem worth solving? Domain facts, market and data-source assumptions, missing business rules."
+  product-manager:
+    role: "Product Manager"
+    bmad_skill: "bmad-agent-pm"             # BMAD persona name: John
+    step: after_specify
+    reviews: ["spec.md"]
+    focus: "Scope, priorities of the user stories, measurable success criteria, acceptance criteria that can be tested, what is out of scope."
+  system-architect:
+    role: "System Architect"
+    bmad_skill: "bmad-agent-architect"      # BMAD persona name: Winston
+    step: after_plan
+    reviews: ["plan.md", "research.md", "data-model.md", "contracts/"]
+    focus: "Fit of the design to the spec, boundaries, data model, failure modes, operations, simplicity (constitution VII)."
+  ux-designer:
+    role: "UX Designer"
+    bmad_skill: "bmad-agent-ux-designer"    # BMAD persona name: Sally
+    step: after_plan
+    reviews: ["spec.md", "plan.md"]
+    only_when: "the spec has a web user interface (spec 012 and later)"
+    focus: "User journeys, screen states, empty and error states, accessibility."
+  product-owner:
+    role: "Product Owner"
+    bmad_skill: "bmad-agent-po"             # BMAD persona name: Sofia
+    step: after_tasks
+    reviews: ["tasks.md", "spec.md"]
+    focus: "Each user story is a thin vertical slice that can ship alone; task order; missing tasks for an acceptance scenario."
+
+# BMAD skills that this project does NOT use, because they clash with Spec Kit or qestack.
+excluded_bmad_skills:
+  - bmad-agent-dev              # Developer: Spec Kit /speckit-implement builds the code
+  - bmad-build                  # Builds without a spec: breaks constitution I
+  - bmad-build-auto
+  - bmad-qa-generate-e2e-tests  # Test design and review belong to qestack (qe extension)
+  - bmad-code-review            # Use the project's code review and the qestack review panel
+
+rules:
+  mode: "headless, validate, read-only"
+  output_folder: "reviews"          # inside the feature folder: specs/NNN-name/reviews/
+  language: "Simplified Technical English (constitution VIII)"
+  owner_decides: true               # the advice never changes spec.md, plan.md or tasks.md

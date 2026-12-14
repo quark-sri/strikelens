@@ -19,6 +19,14 @@ This project uses Spec Kit. Do the steps in this order for each feature:
   a test pyramid layer) and `/speckit-qe-testreview` (independent qestack reviewers, writes
   `test-case-review.md`). `/speckit-tasks` starts only when the review verdict is ACCEPT, and
   its test tasks cite the `TC-NNN` IDs.
+- BMAD agents are read-only advisers (local `bmad` extension, `.specify/extensions/bmad/`):
+  the Business Analyst and the Product Manager after `/speckit-specify`, the System Architect
+  after `/speckit-plan` (before the test design), and optional UX Designer and Product Owner
+  advice. Advice goes to `specs/NNN/reviews/`. The owner decides on each finding; accepted
+  findings change the spec or plan through Spec Kit.
+- Do not use BMAD build or test skills (`bmad-agent-dev`, `bmad-build`, `bmad-build-auto`,
+  `bmad-qa-generate-e2e-tests`, `bmad-code-review`). Spec Kit builds the code. qestack owns test
+  design and test review.
 
 - Do not write application code for a feature that has no approved spec and plan.
 - When behavior changes, change the spec first.

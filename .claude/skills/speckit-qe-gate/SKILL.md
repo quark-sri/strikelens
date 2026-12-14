@@ -1,7 +1,7 @@
 ---
 name: speckit-qe-gate
 description: "Stop /speckit-tasks when the reviewed test design is missing or not accepted, and tell tasks to build the test tasks from the test case IDs"
-compatibility: Requires spec-kit project structure with .specify/ directory and the qestack skills (plugin or local clone)
+compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: strikelens
   source: qe:commands/speckit.qe.gate.md
@@ -25,7 +25,8 @@ exists and is accepted.
    - `test-cases.md` is not newer than `test-case-review.md` (no change after the review).
      Use the file modification times, or `git log -1 --format=%ct -- <file>` for committed
      files.
-   - `spec.md` is not newer than `test-cases.md`. If it is, the design can be out of date.
+   - `spec.md` and `plan.md` are not newer than `test-cases.md`. If one is, the design can be
+     out of date (for example after an accepted System Architect finding).
 3. **When a condition fails**: stop `/speckit-tasks`. Tell the user which condition failed and
    the command to run: `/speckit-qe-testdesign`, `/speckit-qe-testreview`, or a decision by the
    owner for an ESCALATE verdict. Do not generate tasks.
