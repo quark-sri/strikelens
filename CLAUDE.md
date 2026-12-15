@@ -32,6 +32,16 @@ This project uses Spec Kit. Do the steps in this order for each feature:
 - When behavior changes, change the spec first.
 - The git extension creates one branch for each feature (`NNN-short-name`).
 
+## Models in /speckit-implement
+
+- Give each well-scoped task (one test file, one module or one adapter) to the `implementer`
+  subagent (Sonnet, `.claude/agents/implementer.md`). The main session keeps design, spec
+  questions and cross-module work.
+- At each phase checkpoint, before the commit, run the `reviewer` subagent (Opus,
+  `.claude/agents/reviewer.md`) on the phase diff. Fix each blocker and major finding first.
+- These are project subagents. They are not the BMAD build or review skills, which stay out
+  of use.
+
 ## Working efficiently
 
 - Put each fact in one place. Refer to it by ID or link. Do not copy it.
