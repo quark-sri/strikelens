@@ -7,11 +7,18 @@ Rules (test-cases.md Conventions):
 - Each test in ``tests/unit`` and ``tests/integration`` has a ``tc`` marker.
   ``tc("support")`` is allowed for foundation support tests (T016a).
 
+- Cases are keyed by (spec, TC ID), because spec 001 and spec 002 both use TC-001 and up.
+  Tests of spec 002 are in the ``marketintel`` sub-folders of ``tests/unit``,
+  ``tests/integration`` and ``tests/contract``. All other tests belong to spec 001.
+- ``@lint`` and ``@manual`` cases need no test here (CI scripts and the quickstart check them).
+- ``--spec 001|002`` limits the check to one spec.
+
 Exit code 0 when all rules pass, 1 when a rule fails.
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import re
 import sys
@@ -21,11 +28,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LAYER_DIRS = {"unit": "tests/unit", "integration": "tests/integration"}
 TAG_LINE = re.compile(r"^\s*@(TC-\d+)\b(.*)$")
+INTEL_FOLDER = "marketintel"  # test sub-folder of spec 002
 
 
-def read_cases() -> dict[str, tuple[str, Path]]:
-    cases: dict[str, tuple[str, Path]] = {}
+Key = tuple[str, str]  # (spec number, TC ID)
+
+
+def spec_of(feature: Path) -> str:
+    """Return the spec number ("001") of a feature file in specs/NNN-name/features."""
+    return feature.parent.parent.name.split("-")[0]
+
+
+def read_cases(spec: str | None = None) -> dict[Key, tuple[str, Path]]:
+    cases: dict[Key, tuple[str, Path]] = {}
     for feature in sorted(ROOT.glob("specs/*/features/*.feature")):
+        if spec and spec_of(feature) != spec:
+            continue
         for line in feature.read_text(encoding="utf-8").splitlines():
             m = TAG_LINE.match(line)
             if not m:
@@ -35,7 +53,7 @@ def read_cases() -> dict[str, tuple[str, Path]]:
                 (x for x in ("unit", "integration", "api", "ui", "lint", "manual") if x in tags),
                 "?",
             )
-            cases.setdefault(m.group(1), (layer, feature))
+            cases.setdefault((spec_of(feature), m.group(1)), (layer, feature))
     return cases
 
 
@@ -52,10 +70,17 @@ def tc_marks(node: ast.AST) -> list[str]:
     return out
 
 
-def read_tests(folder: Path) -> tuple[dict[str, list[str]], list[str]]:
+def in_intel(path: Path) -> bool:
+    return INTEL_FOLDER in path.relative_to(ROOT).parts
+
+
+def read_tests(folder: Path, intel: bool) -> tuple[dict[str, list[str]], list[str]]:
+    """Read the tests of one spec: the marketintel folders (intel) or the others."""
     found: dict[str, list[str]] = defaultdict(list)
     unmarked: list[str] = []
     for path in sorted(folder.rglob("test_*.py")):
+        if in_intel(path) != intel:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         module_marks: list[str] = []
         for stmt in tree.body:
@@ -85,35 +110,61 @@ def read_tests(folder: Path) -> tuple[dict[str, list[str]], list[str]]:
     return found, unmarked
 
 
-def bound_features() -> set[str]:
+def bound_features(intel: bool) -> set[str]:
+    """Return the feature file names that the contract modules of one spec bind.
+
+    A binding path has the spec folder (``001-market-data-platform/features/x.feature``).
+    A path of the other spec does not count.
+    """
     names: set[str] = set()
+    spec = "002" if intel else "001"
     for path in (ROOT / "tests/contract").rglob("test_*.py"):
-        names |= set(re.findall(r"""["']([\w-]+\.feature)["']""", path.read_text("utf-8")))
+        if in_intel(path) != intel:
+            continue
+        for ref in re.findall(r"""["']([\w./-]+\.feature)["']""", path.read_text("utf-8")):
+            m = re.match(r"(\d{3})-", ref)
+            if m is None or m.group(1) == spec:
+                names.add(ref.rsplit("/", 1)[-1])
     return names
 
 
-def main() -> int:
-    cases = read_cases()
+def check_spec(spec: str, intel: bool, cases: dict[Key, tuple[str, Path]]) -> list[str]:
     errors: list[str] = []
     for layer, folder in LAYER_DIRS.items():
-        found, unmarked = read_tests(ROOT / folder)
-        errors += [f"test has no tc marker: {w}" for w in unmarked]
+        found, unmarked = read_tests(ROOT / folder, intel)
+        errors += [f"[{spec}] test has no tc marker: {w}" for w in unmarked]
         for tc, where in found.items():
             if tc == "support":
                 continue
-            if tc not in cases:
-                errors.append(f"{tc} is not in a feature file: {where}")
-            elif cases[tc][0] != layer:
-                errors.append(f"{tc} is @{cases[tc][0]} but has a test in {folder}: {where}")
+            case = cases.get((spec, tc))
+            if case is None:
+                errors.append(f"[{spec}] {tc} is not in a feature file of spec {spec}: {where}")
+            elif case[0] != layer:
+                errors.append(f"[{spec}] {tc} is @{case[0]} but has a test in {folder}: {where}")
             elif len(where) > 1:
-                errors.append(f"{tc} has {len(where)} tests: {where}")
-        for tc, (case_layer, feature) in cases.items():
-            if case_layer == layer and tc not in found:
-                errors.append(f"{tc} ({feature.name}, @{layer}) has no test in {folder}")
-    bound = bound_features()
-    for tc, (case_layer, feature) in cases.items():
-        if case_layer in ("api", "ui") and feature.name not in bound:
-            errors.append(f"{tc} (@{case_layer}) is not bound: no module binds {feature.name}")
+                errors.append(f"[{spec}] {tc} has {len(where)} tests: {where}")
+        for (case_spec, tc), (case_layer, feature) in cases.items():
+            if case_spec == spec and case_layer == layer and tc not in found:
+                scope = f"{folder}/{INTEL_FOLDER}" if intel else folder
+                errors.append(f"[{spec}] {tc} ({feature.name}, @{layer}) has no test in {scope}")
+    bound = bound_features(intel)
+    for (case_spec, tc), (case_layer, feature) in cases.items():
+        if case_spec == spec and case_layer in ("api", "ui") and feature.name not in bound:
+            errors.append(
+                f"[{spec}] {tc} (@{case_layer}) is not bound: no module binds {feature.name}"
+            )
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--spec", choices=["001", "002"], help="check only this spec")
+    args = parser.parse_args(argv)
+    cases = read_cases(args.spec)
+    errors: list[str] = []
+    for spec, intel in (("001", False), ("002", True)):
+        if args.spec in (None, spec):
+            errors += check_spec(spec, intel, cases)
     for e in errors:
         print(e)
     print(f"traceability: {len(cases)} cases, {len(errors)} errors")

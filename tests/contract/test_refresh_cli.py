@@ -10,4 +10,4 @@ from pytest_bdd import scenarios
 from tests.contract.steps.common_steps import *  # noqa: F403
 from tests.contract.steps.refresh_steps import *  # noqa: F403
 
-scenarios("refresh.feature")
+scenarios("001-market-data-platform/features/refresh.feature")

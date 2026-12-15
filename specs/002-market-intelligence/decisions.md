@@ -24,6 +24,7 @@ closed item points to the place that holds the fact.
 | ID | Question | Where |
 |----|----------|-------|
 | O-2 | Measure the real breadth coverage of past years with the spec 001 data for delisted members. Needs the real spec 001 data (spec 001 T008). | research.md R5, quickstart Part B step 1 |
+| O-4 | `open_reader()` reads the spec 001 configuration (extra closures) from `STRIKELENS_CONFIG` or the default path, not from the CLI `--config` file. Proposal: a spec 001 contract change so `open_reader` takes the loaded configuration (or a calendar). Needed before T028 uses `AppContext.reader_factory()` (Phase 2 review, M4). | specs/001 contracts/read-api.md, plan.md KDP 5b |
 
 ## Proposals from the test design
 

@@ -6,7 +6,7 @@ from pytest_bdd import scenario
 
 from tests.contract.steps.read_api_steps import *  # noqa: F403
 
-FEATURE = "read-api.feature"
+FEATURE = "001-market-data-platform/features/read-api.feature"
 
 
 @scenario(FEATURE, "The read API has all its functions and never calls a vendor")
@@ -32,3 +32,8 @@ def test_plain_string() -> None:
 @scenario(FEATURE, "An unknown symbol gives a notice, not an error")
 def test_unknown_symbol() -> None:
     """TC-191."""
+
+
+@scenario(FEATURE, "A short reader closes the store at the end of its block")
+def test_open_reader_closes() -> None:
+    """TC-198."""

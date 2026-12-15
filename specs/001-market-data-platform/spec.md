@@ -478,6 +478,9 @@ Each requirement uses one EARS pattern and "shall". "The system" is the market d
   session that the market closed, and the request covers that session, then the system shall
   still answer with the last clean data and shall add a "stale" flag that names the symbol. Each
   answer states the last complete session date. A delisted symbol is not stale.
+- **FR-032c** (ubiquitous): The system shall let another feature open a read-only reader for one
+  block of work and close it at the end of the block, so that a writer can open the store after
+  the block (added for spec 002, research R15 there).
 - **FR-033** (ubiquitous): The system shall not return, for a request "as of" a past time,
   information that was not available at that time. A corporate action counts only when it was
   known and its ex-date session had opened at that time.

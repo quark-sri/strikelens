@@ -55,7 +55,7 @@ class FedCalendarSource(Protocol):
 |---------|-------|
 | `fred.py` | Key from `FRED_API_KEY`. Uses the spec 001 rate limiter. `"."` becomes `None`. Both `observations` and `vintages` ask for `realtime_start=1776-07-04` and `realtime_end=9999-12-31` (`observations` adds `observation_start` = `since`), so each row has its real release date (research R7, SA-6). A plain request with no real-time arguments is not allowed. `release_dates` uses the release of the series with `include_release_dates_with_no_data=true`, so future dates come back. HTTP errors and time-outs raise `SourceError` with the series ID. |
 | `cboe_vix.py` | One CSV for each index (`<CODE>_History.csv`). Dates `MM/DD/YYYY`. Uses the `CLOSE` column. A row with a bad value is left out and logged. HTTP errors and time-outs raise SourceError with the index code. |
-| `putcall_file.py` | CSV with the header `date,equity_pc_ratio`. ISO dates. A bad row stops the import with the line number; nothing is stored. |
+| `putcall_file.py` | CSV with the header `date,equity_pc_ratio`. ISO dates. A bad row stops the import with the line number (data rows count from 1; the header is not counted, TC-056); nothing is stored. |
 | `fed_calendar_file.py` | Reads `config/fed_calendar.yaml` through the configuration loader. |
 
 The jobs record `source` and `retrieved_at` for each stored value (constitution V).

@@ -10,4 +10,4 @@ from pytest_bdd import scenarios
 from tests.contract.steps.common_steps import *  # noqa: F403
 from tests.contract.steps.quarantine_steps import *  # noqa: F403
 
-scenarios("quarantine.feature")
+scenarios("001-market-data-platform/features/quarantine.feature")

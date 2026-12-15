@@ -22,6 +22,7 @@ from tests.fakes import FakeClock
 
 DEFAULT_NOW = datetime(2026, 3, 10, 22, 0, tzinfo=UTC)
 LAYERS = {"unit", "integration", "api", "ui", "lint", "manual", "slow"}
+SOURCE_TAGS = ("research-", "assumption-", "contracts-", "source-ports", "cli")
 REQ_TAG = re.compile(r"^(FR-|SC-|US\d|EC-|constitution)")
 
 
@@ -34,7 +35,9 @@ def pytest_bdd_apply_tag(tag: str, function: Callable[..., Any]) -> bool | None:
     elif tag in LAYERS:
         marker = getattr(pytest.mark, tag)
     elif tag.startswith("proposal-"):
-        return True  # an open owner decision; no marker
+        return True  # an owner decision; no marker
+    elif tag.startswith(SOURCE_TAGS):
+        return True  # the source of the expected value (research, contract); no marker
     else:
         marker = getattr(pytest.mark, "area_" + tag.replace("-", "_"))
     marker(function)

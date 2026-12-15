@@ -5,7 +5,10 @@
 All time stamps are `TIMESTAMPTZ` in UTC. Each table that holds a calculated result has the key
 (`data_date`, `config_version`). `run_id` is a ULID. `reasons` and `notices` are JSON arrays
 (see "Notice" below). Derived measures are `DOUBLE`. Values from an external source are
-`DECIMAL(18,6)`.
+`DECIMAL(18,6)`. In the result tables these columns copy an external value and are
+`DECIMAL(18,6)`: `cross_asset_signal.value`, `macro_view.value`, `macro_view.change`,
+`sentiment_reading.vix_9d`, `vix_30d`, `vix_3m`, `vix_6m` and `pc_ratio`. The credit-stress
+ratio in `cross_asset_signal.value` is rounded to 6 decimal places.
 
 ## Runs and snapshots
 
@@ -185,7 +188,7 @@ A new version is added only when the snapshot used differs from the one of the l
 
 JSON object: `code`, `text`, `symbols`, `dates`. Codes: the spec 001 codes passed through
 (`STALE_DATA`, `QUARANTINED_GAP`, `HISTORY_NOT_AVAILABLE`, `SURVIVORSHIP_BIAS`,
-`QUARANTINED_ACTION`) and the spec 002 codes `VIX_NOT_AVAILABLE`, `SHORT_HISTORY`,
+`QUARANTINED_ACTION`, `UNKNOWN_SYMBOL`) and the spec 002 codes `VIX_NOT_AVAILABLE`, `SHORT_HISTORY`,
 `MACRO_NOT_POINT_IN_TIME`, `YIELD_CARRIED`, `PERIOD_LEFT_OUT`, `INPUT_MISSING`,
 `LATE_INPUT` (research R2: counts of late bars, late quarantine decisions and late splits),
 `SOURCE_FAILED`, `STEP_TIMED_OUT`.

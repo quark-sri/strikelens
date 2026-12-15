@@ -6,7 +6,7 @@ from pytest_bdd import scenario
 
 from tests.contract.steps.read_api_steps import *  # noqa: F403
 
-FEATURE = "read-api.feature"
+FEATURE = "001-market-data-platform/features/read-api.feature"
 
 
 @scenario(FEATURE, "After a failed refresh, the answer has a stale flag and still has data")

@@ -9,7 +9,7 @@ from tests.contract.steps.membership_steps import *  # noqa: F403
 from tests.contract.steps.quarantine_steps import *  # noqa: F403
 from tests.contract.steps.read_api_steps import *  # noqa: F403
 
-FEATURE = "membership.feature"
+FEATURE = "001-market-data-platform/features/membership.feature"
 
 
 @scenario(FEATURE, "The members read gives the survivorship notice and rejects an unknown index")

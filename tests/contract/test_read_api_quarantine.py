@@ -6,7 +6,7 @@ from pytest_bdd import scenario
 
 from tests.contract.steps.read_api_steps import *  # noqa: F403
 
-FEATURE = "read-api.feature"
+FEATURE = "001-market-data-platform/features/read-api.feature"
 
 
 @scenario(FEATURE, "A quarantined bar is not returned and the caller is told")

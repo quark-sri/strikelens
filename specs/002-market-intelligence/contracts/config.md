@@ -96,6 +96,8 @@ sources:
 
 ## `fed_calendar.yaml`
 
+The file is `fed_calendar.yaml` in the folder of `marketintel.yaml` (default `config/`).
+
 ```yaml
 meetings:
   - {start: 2027-01-26, end: 2027-01-27, statement_time: "14:00", scheduled: true}

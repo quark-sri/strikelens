@@ -1,0 +1,863 @@
+{
+  "$defs": {
+    "AssetRef": {
+      "additionalProperties": false,
+      "description": "A cross-asset item: exactly one of an ETF or a macro series.",
+      "properties": {
+        "etf": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Etf"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series"
+        }
+      },
+      "title": "AssetRef",
+      "type": "object"
+    },
+    "BreadthConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage_min_pct": {
+          "default": 95,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Coverage Min Pct",
+          "type": "number"
+        },
+        "high_low_window": {
+          "default": 252,
+          "minimum": 1,
+          "title": "High Low Window",
+          "type": "integer"
+        },
+        "sma": {
+          "default": [
+            20,
+            50,
+            200
+          ],
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Sma",
+          "type": "array"
+        }
+      },
+      "title": "BreadthConfig",
+      "type": "object"
+    },
+    "BriefConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "events_sessions": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Events Sessions",
+          "type": "integer"
+        },
+        "max_section_lines": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Max Section Lines",
+          "type": "integer"
+        },
+        "max_words": {
+          "default": 800,
+          "minimum": 1,
+          "title": "Max Words",
+          "type": "integer"
+        },
+        "minutes_before_open": {
+          "default": 90,
+          "minimum": 1,
+          "title": "Minutes Before Open",
+          "type": "integer"
+        },
+        "output_dir": {
+          "default": "reports/briefs",
+          "title": "Output Dir",
+          "type": "string"
+        },
+        "wait_minutes": {
+          "default": 30,
+          "minimum": 0,
+          "title": "Wait Minutes",
+          "type": "integer"
+        }
+      },
+      "title": "BriefConfig",
+      "type": "object"
+    },
+    "CboeVixConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "https://cdn.cboe.com/api/global/us_indices/daily_prices",
+          "title": "Base Url",
+          "type": "string"
+        }
+      },
+      "title": "CboeVixConfig",
+      "type": "object"
+    },
+    "CreditStressConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "denominator": {
+          "default": "IEF",
+          "title": "Denominator",
+          "type": "string"
+        },
+        "numerator": {
+          "default": "HYG",
+          "title": "Numerator",
+          "type": "string"
+        }
+      },
+      "title": "CreditStressConfig",
+      "type": "object"
+    },
+    "CrossAssetConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "bonds": {
+          "$ref": "#/$defs/AssetRef",
+          "default": {
+            "etf": "TLT",
+            "series": null
+          }
+        },
+        "credit_stress": {
+          "$ref": "#/$defs/CreditStressConfig",
+          "default": {
+            "denominator": "IEF",
+            "numerator": "HYG"
+          }
+        },
+        "dollar": {
+          "$ref": "#/$defs/AssetRef",
+          "default": {
+            "etf": null,
+            "series": "DTWEXBGS"
+          }
+        },
+        "gold": {
+          "$ref": "#/$defs/AssetRef",
+          "default": {
+            "etf": "GLD",
+            "series": null
+          }
+        },
+        "oil": {
+          "$ref": "#/$defs/AssetRef",
+          "default": {
+            "etf": null,
+            "series": "DCOILWTICO"
+          }
+        }
+      },
+      "title": "CrossAssetConfig",
+      "type": "object"
+    },
+    "FredConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "https://api.stlouisfed.org/fred",
+          "title": "Base Url",
+          "type": "string"
+        },
+        "requests_per_minute": {
+          "default": 100,
+          "minimum": 1,
+          "title": "Requests Per Minute",
+          "type": "integer"
+        }
+      },
+      "title": "FredConfig",
+      "type": "object"
+    },
+    "MacroConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "inversion_confirm_sessions": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Inversion Confirm Sessions",
+          "type": "integer"
+        },
+        "series": {
+          "default": [
+            {
+              "id": "DGS3MO",
+              "release_time": null
+            },
+            {
+              "id": "DGS2",
+              "release_time": null
+            },
+            {
+              "id": "DGS10",
+              "release_time": null
+            },
+            {
+              "id": "DFF",
+              "release_time": null
+            },
+            {
+              "id": "CPIAUCSL",
+              "release_time": "08:30"
+            },
+            {
+              "id": "CPILFESL",
+              "release_time": "08:30"
+            },
+            {
+              "id": "PCEPILFE",
+              "release_time": "08:30"
+            },
+            {
+              "id": "DCOILWTICO",
+              "release_time": null
+            },
+            {
+              "id": "DTWEXBGS",
+              "release_time": null
+            },
+            {
+              "id": "VIXCLS",
+              "release_time": null
+            }
+          ],
+          "items": {
+            "$ref": "#/$defs/MacroSeriesConfig"
+          },
+          "title": "Series",
+          "type": "array"
+        },
+        "spreads": {
+          "default": [
+            [
+              "DGS10",
+              "DGS2"
+            ],
+            [
+              "DGS10",
+              "DGS3MO"
+            ]
+          ],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Spreads",
+          "type": "array"
+        }
+      },
+      "title": "MacroConfig",
+      "type": "object"
+    },
+    "MacroSeriesConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "release_time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Time"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "MacroSeriesConfig",
+      "type": "object"
+    },
+    "PostureConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "breadth_index": {
+          "default": "SP500",
+          "enum": [
+            "SP500",
+            "NDX",
+            "R1000"
+          ],
+          "title": "Breadth Index",
+          "type": "string"
+        },
+        "breadth_off_pct": {
+          "default": 40,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Breadth Off Pct",
+          "type": "number"
+        },
+        "breadth_on_pct": {
+          "default": 60,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Breadth On Pct",
+          "type": "number"
+        },
+        "min_inputs": {
+          "default": 3,
+          "title": "Min Inputs",
+          "type": "integer"
+        },
+        "risk_off_total": {
+          "default": -2,
+          "title": "Risk Off Total",
+          "type": "integer"
+        },
+        "risk_on_total": {
+          "default": 2,
+          "title": "Risk On Total",
+          "type": "integer"
+        }
+      },
+      "title": "PostureConfig",
+      "type": "object"
+    },
+    "RegimeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm_sessions": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Confirm Sessions",
+          "type": "integer"
+        },
+        "rv_sessions": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Rv Sessions",
+          "type": "integer"
+        },
+        "slope_sessions": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Slope Sessions",
+          "type": "integer"
+        },
+        "sma_long": {
+          "default": 200,
+          "minimum": 1,
+          "title": "Sma Long",
+          "type": "integer"
+        },
+        "sma_short": {
+          "default": 50,
+          "minimum": 1,
+          "title": "Sma Short",
+          "type": "integer"
+        },
+        "use_vix": {
+          "default": true,
+          "title": "Use Vix",
+          "type": "boolean"
+        },
+        "vol_high_pct": {
+          "default": 75,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Vol High Pct",
+          "type": "number"
+        },
+        "vol_low_pct": {
+          "default": 25,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Vol Low Pct",
+          "type": "number"
+        },
+        "vol_percentile_window": {
+          "default": 756,
+          "minimum": 1,
+          "title": "Vol Percentile Window",
+          "type": "integer"
+        }
+      },
+      "title": "RegimeConfig",
+      "type": "object"
+    },
+    "RotationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "momentum_sessions": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Momentum Sessions",
+          "type": "integer"
+        },
+        "periods": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {
+            "126": 0.2,
+            "21": 0.4,
+            "252": 0.2,
+            "63": 0.2
+          },
+          "title": "Periods",
+          "type": "object"
+        },
+        "rank_change_sessions": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Rank Change Sessions",
+          "type": "integer"
+        }
+      },
+      "title": "RotationConfig",
+      "type": "object"
+    },
+    "ScheduleConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "busy_retry_seconds": {
+          "default": [
+            1,
+            2,
+            4,
+            8
+          ],
+          "items": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Busy Retry Seconds",
+          "type": "array"
+        },
+        "check_seconds": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Check Seconds",
+          "type": "integer"
+        },
+        "timeout_minutes": {
+          "$ref": "#/$defs/TimeoutConfig",
+          "default": {
+            "analysis": 60,
+            "brief": 5,
+            "marketdata_refresh": 30,
+            "sources_refresh": 10
+          }
+        }
+      },
+      "title": "ScheduleConfig",
+      "type": "object"
+    },
+    "SentimentConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "fear_pct": {
+          "default": 90,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Fear Pct",
+          "type": "number"
+        },
+        "greed_pct": {
+          "default": 10,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Greed Pct",
+          "type": "number"
+        },
+        "min_history": {
+          "default": 126,
+          "minimum": 1,
+          "title": "Min History",
+          "type": "integer"
+        },
+        "pc_ma": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Pc Ma",
+          "type": "integer"
+        },
+        "percentile_window": {
+          "default": 252,
+          "minimum": 1,
+          "title": "Percentile Window",
+          "type": "integer"
+        }
+      },
+      "title": "SentimentConfig",
+      "type": "object"
+    },
+    "SourcesConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cboe_vix": {
+          "$ref": "#/$defs/CboeVixConfig",
+          "default": {
+            "base_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices"
+          }
+        },
+        "fred": {
+          "$ref": "#/$defs/FredConfig",
+          "default": {
+            "base_url": "https://api.stlouisfed.org/fred",
+            "requests_per_minute": 100
+          }
+        }
+      },
+      "title": "SourcesConfig",
+      "type": "object"
+    },
+    "StoreConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "default": "data/marketintel.duckdb",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "title": "StoreConfig",
+      "type": "object"
+    },
+    "TimeoutConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Analysis",
+          "type": "integer"
+        },
+        "brief": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Brief",
+          "type": "integer"
+        },
+        "marketdata_refresh": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Marketdata Refresh",
+          "type": "integer"
+        },
+        "sources_refresh": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Sources Refresh",
+          "type": "integer"
+        }
+      },
+      "title": "TimeoutConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "benchmark": {
+      "default": "SPY",
+      "title": "Benchmark",
+      "type": "string"
+    },
+    "breadth": {
+      "$ref": "#/$defs/BreadthConfig",
+      "default": {
+        "coverage_min_pct": 95.0,
+        "high_low_window": 252,
+        "sma": [
+          20,
+          50,
+          200
+        ]
+      }
+    },
+    "breadth_indexes": {
+      "default": [
+        "SP500",
+        "NDX"
+      ],
+      "items": {
+        "enum": [
+          "SP500",
+          "NDX",
+          "R1000"
+        ],
+        "type": "string"
+      },
+      "title": "Breadth Indexes",
+      "type": "array"
+    },
+    "brief": {
+      "$ref": "#/$defs/BriefConfig",
+      "default": {
+        "events_sessions": 5,
+        "max_section_lines": 10,
+        "max_words": 800,
+        "minutes_before_open": 90,
+        "output_dir": "reports/briefs",
+        "wait_minutes": 30
+      }
+    },
+    "cross_asset": {
+      "$ref": "#/$defs/CrossAssetConfig",
+      "default": {
+        "bonds": {
+          "etf": "TLT",
+          "series": null
+        },
+        "credit_stress": {
+          "denominator": "IEF",
+          "numerator": "HYG"
+        },
+        "dollar": {
+          "etf": null,
+          "series": "DTWEXBGS"
+        },
+        "gold": {
+          "etf": "GLD",
+          "series": null
+        },
+        "oil": {
+          "etf": null,
+          "series": "DCOILWTICO"
+        }
+      }
+    },
+    "cross_asset_periods": {
+      "default": [
+        21,
+        63
+      ],
+      "items": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "title": "Cross Asset Periods",
+      "type": "array"
+    },
+    "industries": {
+      "default": [
+        "SMH",
+        "XBI",
+        "KRE",
+        "XHB",
+        "XOP",
+        "ITB",
+        "IYT"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Industries",
+      "type": "array"
+    },
+    "macro": {
+      "$ref": "#/$defs/MacroConfig",
+      "default": {
+        "inversion_confirm_sessions": 5,
+        "series": [
+          {
+            "id": "DGS3MO",
+            "release_time": null
+          },
+          {
+            "id": "DGS2",
+            "release_time": null
+          },
+          {
+            "id": "DGS10",
+            "release_time": null
+          },
+          {
+            "id": "DFF",
+            "release_time": null
+          },
+          {
+            "id": "CPIAUCSL",
+            "release_time": "08:30"
+          },
+          {
+            "id": "CPILFESL",
+            "release_time": "08:30"
+          },
+          {
+            "id": "PCEPILFE",
+            "release_time": "08:30"
+          },
+          {
+            "id": "DCOILWTICO",
+            "release_time": null
+          },
+          {
+            "id": "DTWEXBGS",
+            "release_time": null
+          },
+          {
+            "id": "VIXCLS",
+            "release_time": null
+          }
+        ],
+        "spreads": [
+          [
+            "DGS10",
+            "DGS2"
+          ],
+          [
+            "DGS10",
+            "DGS3MO"
+          ]
+        ]
+      }
+    },
+    "posture": {
+      "$ref": "#/$defs/PostureConfig",
+      "default": {
+        "breadth_index": "SP500",
+        "breadth_off_pct": 40.0,
+        "breadth_on_pct": 60.0,
+        "min_inputs": 3,
+        "risk_off_total": -2,
+        "risk_on_total": 2
+      }
+    },
+    "regime": {
+      "$ref": "#/$defs/RegimeConfig",
+      "default": {
+        "confirm_sessions": 3,
+        "rv_sessions": 20,
+        "slope_sessions": 20,
+        "sma_long": 200,
+        "sma_short": 50,
+        "use_vix": true,
+        "vol_high_pct": 75.0,
+        "vol_low_pct": 25.0,
+        "vol_percentile_window": 756
+      }
+    },
+    "rotation": {
+      "$ref": "#/$defs/RotationConfig",
+      "default": {
+        "momentum_sessions": 10,
+        "periods": {
+          "126": 0.2,
+          "21": 0.4,
+          "252": 0.2,
+          "63": 0.2
+        },
+        "rank_change_sessions": 5
+      }
+    },
+    "schedule": {
+      "$ref": "#/$defs/ScheduleConfig",
+      "default": {
+        "busy_retry_seconds": [
+          1.0,
+          2.0,
+          4.0,
+          8.0
+        ],
+        "check_seconds": 60,
+        "timeout_minutes": {
+          "analysis": 60,
+          "brief": 5,
+          "marketdata_refresh": 30,
+          "sources_refresh": 10
+        }
+      }
+    },
+    "sectors": {
+      "default": [
+        "XLB",
+        "XLC",
+        "XLE",
+        "XLF",
+        "XLI",
+        "XLK",
+        "XLP",
+        "XLRE",
+        "XLU",
+        "XLV",
+        "XLY"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Sectors",
+      "type": "array"
+    },
+    "sentiment": {
+      "$ref": "#/$defs/SentimentConfig",
+      "default": {
+        "fear_pct": 90.0,
+        "greed_pct": 10.0,
+        "min_history": 126,
+        "pc_ma": 10,
+        "percentile_window": 252
+      }
+    },
+    "sources": {
+      "$ref": "#/$defs/SourcesConfig",
+      "default": {
+        "cboe_vix": {
+          "base_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices"
+        },
+        "fred": {
+          "base_url": "https://api.stlouisfed.org/fred",
+          "requests_per_minute": 100
+        }
+      }
+    },
+    "store": {
+      "$ref": "#/$defs/StoreConfig",
+      "default": {
+        "path": "data/marketintel.duckdb"
+      }
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "title": "MarketIntelConfig",
+  "type": "object"
+}
