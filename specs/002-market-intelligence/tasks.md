@@ -105,17 +105,17 @@ the expected confirmed regimes (TC-001 to TC-019); `strikelens intel analyze` st
 
 ### Tests for User Story 1 (write first, they must fail)
 
-- [ ] T021 [P] [US1] [unit] Statistics in `tests/unit/marketintel/test_stats.py`: TC-003, TC-004, TC-005 (features/regime.feature)
-- [ ] T022 [P] [US1] [unit] Trend and volatility rules in `tests/unit/marketintel/test_regime_rules.py`: TC-001, TC-002, TC-006, TC-007, TC-008, TC-009, TC-016, TC-019 (features/regime.feature)
-- [ ] T023 [P] [US1] [unit] Confirmation state and regime changes in `tests/unit/marketintel/test_regime_state.py`: TC-010, TC-011, TC-012, TC-013, TC-017, TC-018 (features/regime.feature)
-- [ ] T024 [P] [US1] [integration] Analysis job and snapshots in `tests/integration/marketintel/test_analysis.py`: TC-014 (features/regime.feature), TC-100, TC-110 (features/history.feature)
+- [X] T021 [P] [US1] [unit] Statistics in `tests/unit/marketintel/test_stats.py`: TC-003, TC-004, TC-005 (features/regime.feature)
+- [X] T022 [P] [US1] [unit] Trend and volatility rules in `tests/unit/marketintel/test_regime_rules.py`: TC-001, TC-002, TC-006, TC-007, TC-008, TC-009, TC-016, TC-019 (features/regime.feature)
+- [X] T023 [P] [US1] [unit] Confirmation state and regime changes in `tests/unit/marketintel/test_regime_state.py`: TC-010, TC-011, TC-012, TC-013, TC-017, TC-018 (features/regime.feature)
+- [X] T024 [P] [US1] [integration] Analysis job and snapshots in `tests/integration/marketintel/test_analysis.py`: TC-014 (features/regime.feature), TC-100, TC-110 (features/history.feature)
 
 ### Implementation for User Story 1
 
-- [ ] T025 [P] [US1] SMA, slope, realized volatility (log returns, ddof 1, √252) and percentile in `src/strikelens/marketintel/measures/stats.py`
-- [ ] T026 [US1] Regime rules and the confirmation replay in `src/strikelens/marketintel/measures/regime.py`: the trend and volatility rules of "Default limits", the VIX rule with the 756 window, SHORT_HISTORY, VIX_NOT_AVAILABLE, first state confirmed at once, one change record for a same-session change. Obey data-model.md `regime.trend_state`, `regime.vol_state`, `regime.trend_pending`, `regime.trend_pending_count`, `regime.regime_start`, `regime.stale` and `regime_change` (one row)
-- [ ] T027 [US1] Analysis job in `src/strikelens/marketintel/jobs/analysis.py`: catch-up of missing dates in order (FR-050a), the input fingerprint, no write for the same fingerprint, a new revision for a new one, the run record, short connections (plan KDP 5, 5a, 5b). Obey data-model.md `snapshot.revision`, `snapshot.input_fingerprint`, `snapshot.created_at`, `snapshot.source_as_of` and `intel_run.result`
-- [ ] T028 [US1] Commands `intel analyze` and `intel regime` in `src/strikelens/cli/intel.py` (contracts/cli.md) Replace the `intel analyze` stub of T020 (it exits 2).
+- [X] T025 [P] [US1] SMA, slope, realized volatility (log returns, ddof 1, √252) and percentile in `src/strikelens/marketintel/measures/stats.py`
+- [X] T026 [US1] Regime rules and the confirmation replay in `src/strikelens/marketintel/measures/regime.py`: the trend and volatility rules of "Default limits", the VIX rule with the 756 window, SHORT_HISTORY, VIX_NOT_AVAILABLE, first state confirmed at once, one change record for a same-session change. Obey data-model.md `regime.trend_state`, `regime.vol_state`, `regime.trend_pending`, `regime.trend_pending_count`, `regime.regime_start`, `regime.stale` and `regime_change` (one row)
+- [X] T027 [US1] Analysis job in `src/strikelens/marketintel/jobs/analysis.py`: catch-up of missing dates in order (FR-050a), the input fingerprint, no write for the same fingerprint, a new revision for a new one, the run record, short connections (plan KDP 5, 5a, 5b). Obey data-model.md `snapshot.revision`, `snapshot.input_fingerprint`, `snapshot.created_at`, `snapshot.source_as_of` and `intel_run.result`
+- [X] T028 [US1] Commands `intel analyze` and `intel regime` in `src/strikelens/cli/intel.py` (contracts/cli.md) Replace the `intel analyze` stub of T020 (it exits 2).
 
 **Checkpoint**: User story 1 works alone. The MVP regime exists.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before

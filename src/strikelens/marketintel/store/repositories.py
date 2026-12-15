@@ -367,3 +367,39 @@ def insert_brief(store: IntelStore, row: Mapping[str, Any]) -> int:
 def latest_brief(store: IntelStore, brief_day: date) -> dict[str, Any] | None:
     rows = _select(store, "brief", "brief_day = ?", [brief_day], "version DESC")
     return rows[0] if rows else None
+
+
+# --- Reads for the regime command -----------------------------------------------------------
+
+
+def latest_snapshot_date(
+    store: IntelStore, config_version: str, *, at_or_before: date | None = None
+) -> date | None:
+    """The latest data date that has a snapshot of the configuration version."""
+    where = "config_version = ?"
+    params: list[Any] = [config_version]
+    if at_or_before is not None:
+        where += " AND data_date <= ?"
+        params.append(at_or_before)
+    row = store.one(f"SELECT max(data_date) FROM snapshot WHERE {where}", params)
+    return row[0] if row and row[0] is not None else None
+
+
+def regime_changes(
+    store: IntelStore, config_version: str, start: date, end: date
+) -> list[dict[str, Any]]:
+    """The regime changes of the version from ``start`` to ``end``, in date order.
+
+    Each date uses its LATEST snapshot revision. It gives a change only when that revision has one.
+    """
+    rows = _select(
+        store,
+        "regime_change",
+        "config_version = ? AND data_date BETWEEN ? AND ? AND revision = ("
+        "SELECT max(s.revision) FROM snapshot s "
+        "WHERE s.data_date = regime_change.data_date "
+        "AND s.config_version = regime_change.config_version)",
+        [config_version, start, end],
+        "data_date",
+    )
+    return rows

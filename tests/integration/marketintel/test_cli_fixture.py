@@ -30,7 +30,9 @@ def test_injected_ports_reach_the_context(intel_cli: IntelCli) -> None:
 
     seen: list[cli_context.AppContext] = []
     intel_cli.max_checks = 3
-    assert intel_cli.run("intel analyze").exit_code == 2  # the stub of T020
+    assert (
+        intel_cli.run("intel analyze").exit_code == 2
+    )  # no spec 001 history: the analysis step fails
     hook = cli_context.context_hook
     assert hook is not None
     app_ctx = cli_context.AppContext(config_path=intel_cli.marketdata_path, log_dir=intel_cli.tmp)

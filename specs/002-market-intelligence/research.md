@@ -60,6 +60,14 @@ R7 to R10, with one new owner decision (O-3, put/call source).
 
 - **Moving average**: simple mean of the last N split-adjusted closes, the data date included.
   No value when fewer than N closes exist.
+  A session with no clean bar (missing, stale or quarantined) is skipped: the window is the last N
+  AVAILABLE closes. The same rule applies to the slope and to realized volatility (log returns
+  between consecutive available closes). While a skipped date is in a window, the result has the
+  notice "INPUT_MISSING" with that date (decisions Q20).
+- **Series start (FR-010a, SC-005)**: the replay starts at the FIRST stored benchmark session, not
+  at a date relative to the data date. The warm-up is the first 252 available closes from there.
+  So a daily run, a catch-up and the history build give the same result for one date and the
+  same inputs.
 - **Slope of the 200-session average**: the average on the data date minus the average 20
   sessions before. Above 0 is rising; below 0 is falling.
 - **Realized volatility**: sample standard deviation (ddof 1) of the last 20 daily log returns,

@@ -333,3 +333,35 @@ def test_bad_schema_version_closes_and_read_only_checks(tmp_path: Path) -> None:
     conn.execute("UPDATE schema_meta SET version = 1")
     conn.close()
     _open(path).close()
+
+
+def test_regime_changes_use_the_latest_snapshot_revision(tmp_path: Path) -> None:
+    with _open(tmp_path / "intel.duckdb") as store:
+        repo.start_run(
+            store,
+            run_id="R1",
+            kind=RunKind.ANALYSIS,
+            trigger=RunTrigger.MANUAL,
+            config_version="c1",
+        )
+        common: dict[str, Any] = {
+            "run_id": "R1",
+            "source_as_of": NOW,
+            "macro_point_in_time": True,
+            "sections": {},
+            "notices": [],
+        }
+        change = {"old_regime": "uptrend, low", "new_regime": "sideways, low", "reasons": []}
+        repo.write_snapshot(
+            store,
+            repo.SnapshotKey(DAY, "c1", 1),
+            input_fingerprint="a",
+            results={"regime_change": [change]},
+            **common,
+        )
+        assert len(repo.regime_changes(store, "c1", DAY, DAY)) == 1
+        repo.write_snapshot(
+            store, repo.SnapshotKey(DAY, "c1", 2), input_fingerprint="b", results={}, **common
+        )
+        # Revision 2 is the latest and has no change: the old change must not show.
+        assert repo.regime_changes(store, "c1", DAY, DAY) == []
