@@ -38,6 +38,7 @@ __all__ = [
     "get_corporate_actions",
     "get_daily_bars",
     "is_session",
+    "is_stale",
     "last_closed_session",
     "select_actions",
     "session_open_close",
@@ -60,6 +61,19 @@ READABLE = ("clean", "confirmed_large_move", "accepted_by_owner")
 def _check_range(start: date, end: date) -> None:
     if start > end:
         raise InvalidRequestError(f"start {start} is after end {end}")
+
+
+def is_stale(
+    last_readable: date | None,
+    last_closed: date | None,
+    request_end: date,
+    delisted_on: date | None,
+) -> bool:
+    """FR-032b, Q21: a listed symbol is stale when its last readable session is before the
+    last closed session and the request reaches that session. A delisted symbol is not."""
+    if delisted_on is not None or last_closed is None or request_end < last_closed:
+        return False
+    return last_readable is None or last_readable < last_closed
 
 
 def select_actions(
@@ -308,17 +322,16 @@ class MarketDataReader(CalendarReader):
                         retrieved_at=r["retrieved_at"],
                     )
                 )
-            delisted = security.delisted_on is not None and security.delisted_on <= moment.date()
+            delisted_on = (
+                security.delisted_on
+                if security.delisted_on is not None and security.delisted_on <= moment.date()
+                else None
+            )
             last = self._last_readable(sid, moment)
-            if not delisted:
-                if last is not None:
-                    last_dates.append(last)
-                if (
-                    last_closed is not None
-                    and end >= last_closed
-                    and (last is None or last < last_closed)
-                ):
-                    stale.append(ticker)
+            if delisted_on is None and last is not None:
+                last_dates.append(last)
+            if is_stale(last, last_closed, end, delisted_on):
+                stale.append(ticker)
         if unknown:
             notices.append(
                 Notice(

@@ -18,6 +18,16 @@ RunType = Literal["backfill", "refresh", "intraday_refresh", "membership", "qual
 RunResult = Literal["running", "succeeded", "partial", "failed", "no_new_data", "market_closed"]
 
 
+def bar_changed(
+    old: tuple[Decimal, Decimal, Decimal, Decimal, int],
+    new: tuple[Decimal, Decimal, Decimal, Decimal, int],
+) -> bool:
+    """True when a price or the volume differs (FR-018, FR-020). The source does not count."""
+    return any(Decimal(a) != Decimal(b) for a, b in zip(old[:4], new[:4], strict=True)) or int(
+        old[4]
+    ) != int(new[4])
+
+
 def to_json(value: Any) -> str:
     def default(obj: Any) -> Any:
         if isinstance(obj, Decimal):
@@ -394,12 +404,9 @@ class Repository:
             "volume": old[4],
             "source": old[5],
         }
-        same_prices = all(
-            Decimal(old_values[k]) == Decimal(new_values[k])
-            for k in ("open", "high", "low", "close")
-        )
-        if same_prices and old_values["volume"] == volume and old[7] == quality_status:
-            return "same"
+        old_bar = (Decimal(old[0]), Decimal(old[1]), Decimal(old[2]), Decimal(old[3]), int(old[4]))
+        if not bar_changed(old_bar, (*prices, volume)):
+            return "same"  # the same values, also from another source: no write (FR-018)
         self.store.query(
             "INSERT INTO bar_revision "
             "(sid, session_date, old_values, new_values, changed_at, run_id) "

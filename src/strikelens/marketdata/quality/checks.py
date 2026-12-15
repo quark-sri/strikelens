@@ -359,3 +359,15 @@ def dividend_cross_check(
         return []
     values = {"cash_amount": str(amount), "fallback_amount": str(fallback_amount)}
     return [finding("cross_check", "quarantine", values, target="corporate_action")]
+
+
+def close_cross_check(
+    primary_close: Decimal, fallback_close: Decimal | None, *, tolerance_pct: float
+) -> list[Finding]:
+    """The cross-check sample (FR-021c, FR-021d, Q37): the difference as a percentage of the
+    primary close. Equal to the tolerance is inside. A larger difference is a warning with
+    both values; the stored value does not change."""
+    if fallback_close is None or _within(fallback_close, primary_close, tolerance_pct):
+        return []
+    values = {"primary_close": str(primary_close), "fallback_close": str(fallback_close)}
+    return [finding("cross_check", "warning", values)]

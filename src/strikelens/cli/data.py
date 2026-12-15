@@ -11,18 +11,22 @@ from typing import Annotated
 import typer
 
 from strikelens.cli.context import AppContext, ExitCode, emit, fail, get_context
+from strikelens.cli.wiring import Sources
 from strikelens.config.marketdata import config_version
 from strikelens.core.logging import bind_run, get_logger, unbind_run
 from strikelens.core.timeutil import format_eastern, to_eastern
 from strikelens.marketdata.domain import InvalidRequestError
 from strikelens.marketdata.ingest.backfill import (
+    BackfillReport,
     IngestContext,
     ResumeConfigChangedError,
     last_closed_session,
     run_backfill,
 )
+from strikelens.marketdata.ingest.refresh import RefreshReport, run_refresh
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
 from strikelens.marketdata.quality.quarantine import Quarantine
+from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository, RunResult
 
 data_app = typer.Typer(help="Market data commands.", no_args_is_help=True)
@@ -36,6 +40,49 @@ RESULT_EXIT = {
     "partial": ExitCode.PARTIAL,
     "failed": ExitCode.FAILED,
 }
+
+
+def _ingest_context(app: AppContext, store: Store, sources: Sources) -> IngestContext:
+    config = app.config()
+    return IngestContext(
+        repo=Repository(store),
+        config=config,
+        config_version=config_version(config),
+        calendar=app.get_calendar(),
+        clock=app.clock,
+        primary=sources.primary,
+        fallback=sources.fallback,
+        actions=sources.actions,
+        fallback_actions=sources.fallback_actions,
+        assets=sources.assets,
+    )
+
+
+def _report(job: str, report: BackfillReport | RefreshReport, as_json: bool) -> None:
+    """Log and print the run summary of an ingest job (contracts/cli.md)."""
+    if report.run_id:
+        bind_run(report.run_id)
+    log.info(f"{job}_finished", result=report.result, counts=report.counts)
+    unbind_run()
+    if report.result == "nothing_to_resume":
+        emit(as_json, {"result": report.result}, ["nothing to resume"])
+        return
+    lines = [f"Run      {report.run_id}", f"Result   {report.result}"]
+    if report.result == "market_closed":
+        lines.append("market closed: no session to fetch")
+    elif report.result == "no_new_data":
+        lines.append("no new data")
+    lines += [f"{k:<14}{v}" for k, v in report.counts.items()]
+    if report.error:
+        lines.append(f"Error    {report.error}")
+    data = {
+        "run_id": report.run_id,
+        "result": report.result,
+        "counts": report.counts,
+        "data_date": report.data_date,
+        "error": report.error,
+    }
+    emit(as_json, data, lines)
 
 
 def _parse_day(value: str | None) -> date | None:
@@ -62,45 +109,16 @@ def backfill(
     """Load the daily history window for the universe or the given symbols (FR-016)."""
     start = _parse_day(from_)
     app = get_context(ctx)
-    config = app.config()
+    app.config()
     sources = app.sources()
     with app.writer_store() as store:
-        ingest = IngestContext(
-            repo=Repository(store),
-            config=config,
-            config_version=config_version(config),
-            calendar=app.get_calendar(),
-            clock=app.clock,
-            primary=sources.primary,
-            fallback=sources.fallback,
-            actions=sources.actions,
-            fallback_actions=sources.fallback_actions,
-            assets=sources.assets,
-        )
+        ingest = _ingest_context(app, store, sources)
         tickers = [s.strip().upper() for s in symbols.split(",") if s.strip()] if symbols else None
         try:
             report = run_backfill(ingest, symbols=tickers, start=start, resume=resume)
         except ResumeConfigChangedError as exc:
             fail(ExitCode.CONFIG, f"configuration error: {exc}")
-    if report.run_id:
-        bind_run(report.run_id)
-    log.info("backfill_finished", result=report.result, counts=report.counts)
-    unbind_run()
-    if report.result == "nothing_to_resume":
-        emit(as_json, {"result": report.result}, ["nothing to resume"])
-    else:
-        lines = [f"Run      {report.run_id}", f"Result   {report.result}"]
-        lines += [f"{k:<14}{v}" for k, v in report.counts.items()]
-        if report.error:
-            lines.append(f"Error    {report.error}")
-        data = {
-            "run_id": report.run_id,
-            "result": report.result,
-            "counts": report.counts,
-            "data_date": report.data_date,
-            "error": report.error,
-        }
-        emit(as_json, data, lines)
+    _report("backfill", report, as_json)
     raise typer.Exit(int(RESULT_EXIT[report.result]))
 
 
@@ -140,10 +158,18 @@ def calendar(
 
 
 @data_app.command("refresh")
-def refresh(ctx: typer.Context) -> None:
-    """Add new sessions and corporate actions (FR-017). Implemented in US4 (T075)."""
-    get_context(ctx).config()  # the configuration check comes first (TC-004)
-    fail(ExitCode.FAILED, "refresh is not implemented yet (tasks T072 to T075)")
+def refresh(
+    ctx: typer.Context,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Add new sessions and corporate actions after the close (FR-017 to FR-021d)."""
+    app = get_context(ctx)
+    app.config()  # the configuration check comes first (TC-004)
+    sources = app.sources()
+    with app.writer_store() as store:
+        report = run_refresh(_ingest_context(app, store, sources))
+    _report("refresh", report, as_json)
+    raise typer.Exit(int(RESULT_EXIT[report.result]))
 
 
 # --- quality checks and quarantine (FR-024, FR-029) ---------------------------------------------

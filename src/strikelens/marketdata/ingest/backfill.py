@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -17,7 +17,7 @@ from strikelens.marketdata.domain import (
     SourceUnavailable,
     TickerPeriod,
 )
-from strikelens.marketdata.ingest.fallback import fetch_daily
+from strikelens.marketdata.ingest.fallback import FetchResult, fetch_daily
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
 from strikelens.marketdata.ports import (
     AssetSource,
@@ -221,7 +221,7 @@ def _security_for(
     )
 
 
-def _fetch_actions(
+def fetch_actions(
     ctx: IngestContext, batch: Sequence[str], first: date, last_day: date
 ) -> list[RawAction]:
     for source in (ctx.actions, ctx.fallback_actions):
@@ -249,9 +249,44 @@ def _load_batch(
 ) -> None:
     repo = ctx.repo
     fetched = fetch_daily(ctx.primary, ctx.fallback, batch, sessions)
-    actions = _fetch_actions(ctx, batch, first, last_day)
+    if fetched.failed:
+        # A backfill stops, so that --resume fetches the batch again (FR-016).
+        raise SourceUnavailable(ctx.primary.name, f"no data for {', '.join(fetched.failed)}")
+    actions = fetch_actions(ctx, batch, first, last_day)
     counts["fallback_used"] += fetched.fallback_used
     sids = {t: _security_for(ctx, t, first, assets, etfs, ctx.primary.name) for t in batch}
+    vendor_reasons, new_split_ids = write_fetched(
+        ctx, run_id, sids, fetched, actions, sessions, counts
+    )
+    run_checks(
+        repo,
+        ctx.config,
+        CheckScope(
+            run_id=run_id,
+            sids=sids,
+            sessions=sessions,
+            vendor_reasons=vendor_reasons,
+            new_split_ids=new_split_ids,
+        ),
+        counts,
+        fallback=ctx.fallback,
+        fallback_actions=ctx.fallback_actions,
+    )
+
+
+def write_fetched(
+    ctx: IngestContext,
+    run_id: str,
+    sids: Mapping[str, int],
+    fetched: FetchResult,
+    actions: Sequence[RawAction],
+    sessions: Sequence[date],
+    counts: dict[str, int],
+) -> tuple[dict[tuple[str, date], str], list[int]]:
+    """Write fetched bars and actions with the bar checks. A bar that a vendor corrects to
+    good values closes its open quarantine items ("a later run fixes it", TC-085).
+    Return the vendor reasons for gaps and the IDs of new splits."""
+    repo = ctx.repo
     session_set = set(sessions)
 
     rows: list[DailyBarRow] = []
@@ -297,6 +332,8 @@ def _load_batch(
             counts["quarantined"] += 1
         elif outcome in ("added", "changed"):
             counts[outcome] += 1
+            if outcome == "changed":
+                _close_bar_items(repo, row.sid, row.session_date)
 
     vendor_reasons: dict[tuple[str, date], str] = {}
     for sf in fetched.findings:
@@ -324,20 +361,16 @@ def _load_batch(
             if action_id is not None and action.action_type in ("split", "reverse_split"):
                 new_split_ids.append(action_id)
 
-    run_checks(
-        repo,
-        ctx.config,
-        CheckScope(
-            run_id=run_id,
-            sids=sids,
-            sessions=sessions,
-            vendor_reasons=vendor_reasons,
-            new_split_ids=new_split_ids,
-        ),
-        counts,
-        fallback=ctx.fallback,
-        fallback_actions=ctx.fallback_actions,
-    )
+    return vendor_reasons, new_split_ids
+
+
+def _close_bar_items(repo: Repository, sid: int, day: date) -> None:
+    for item in repo.open_items(sid):
+        if (
+            item["target"] == "daily_bar"
+            and item["target_key"].get("session_date") == day.isoformat()
+        ):
+            repo.decide_item(int(item["item_id"]), "closed", decided_by=None, note=None)
 
 
 def _store_action(

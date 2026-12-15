@@ -12,7 +12,7 @@ from pytest_bdd import given, parsers, then, when
 from strikelens.calendar.xnys import XnysCalendar
 from strikelens.marketdata import api
 from strikelens.marketdata.api import MarketDataReader
-from strikelens.marketdata.domain import BarsResult
+from strikelens.marketdata.domain import ActionsResult, BarsResult
 from strikelens.marketdata.quality.quarantine import Quarantine
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository
@@ -28,6 +28,8 @@ class ReadWorld:
     result: BarsResult | None = None
     error: Exception | None = None
     sids: dict[str, int] = field(default_factory=dict)  # tickers, and item IDs as item:...
+    last_day: date | None = None  # the bar of the last "has a bar for" step
+    actions: ActionsResult | None = None
 
 
 @pytest.fixture
@@ -80,8 +82,9 @@ def _call(read: ReadWorld, symbols: list[str], start: date, end: date, **kwargs:
 
 
 @when(
-    parsers.parse(
-        'I read the daily bars of {symbols} from "{start}" to "{end}" with adjustment "{adj}"'
+    parsers.re(
+        r'I read the daily bars of (?P<symbols>[^"]+|"[^"]+") from "(?P<start>[^"]+)" '
+        r'to "(?P<end>[^"]+)" with adjustment "(?P<adj>[^"]+)"$'
     )
 )
 def _read(read: ReadWorld, symbols: str, start: str, end: str, adj: str) -> None:
@@ -124,6 +127,7 @@ def _got_bars(read: ReadWorld, ticker: str) -> None:
 
 
 @then(parsers.parse('the notices include "{code}" for symbols "{symbols}"'))
+@then(parsers.parse('the notices include "{code}" for symbols "{symbols}" only'))
 def _notice(read: ReadWorld, code: str, symbols: str) -> None:
     assert read.result is not None
     match = [n for n in read.result.notices if n.code == code]
@@ -212,16 +216,159 @@ def _only_notice(read: ReadWorld, code: str, symbols: str, dates: str) -> None:
     ]
 
 
-@then(parsers.re(r"I get (?P<result>the bar|no bar and a QUARANTINED_GAP notice|the \w+ bars)$"))
+@then(
+    parsers.re(
+        r"I get (?P<result>the bar|no bar and a QUARANTINED_GAP notice|the \w+ bars"
+        r"|no action|the dividend)$"
+    )
+)
 def _get(read: ReadWorld, result: str) -> None:
     assert read.error is None, read.error
-    assert read.result is not None
+    assert read.result is not None or read.actions is not None
     if result == "the bar":
+        assert read.result is not None
         assert len(read.result.bars) == 1
     elif result == "no bar and a QUARANTINED_GAP notice":
+        assert read.result is not None
         assert read.result.bars == ()
         assert "QUARANTINED_GAP" in [n.code for n in read.result.notices]
+    elif result in ("no action", "the dividend"):
+        assert read.actions is not None
+        kinds = [a.action_type for a in read.actions.actions]
+        assert kinds == ([] if result == "no action" else ["cash_dividend"])
     elif result.startswith("the ") and result.endswith(" bars"):
         _got_bars(read, result.removeprefix("the ").removesuffix(" bars"))
     else:
         raise AssertionError(f"unknown result {result!r}")
+
+
+# --- stale flag and as-of reads (TC-103, TC-104, TC-168, TC-194) -------------------------------
+
+
+def _clean_bars(read: ReadWorld, ticker: str, last: str) -> None:
+    _bars(read, ticker, "2026-03-02", last)
+
+
+@given(parsers.re(r'(?P<ticker>\w+) has clean daily bars up to "(?P<last>[^"]+)"$'))
+def _clean_up_to(read: ReadWorld, ticker: str, last: str) -> None:
+    _clean_bars(read, ticker, last)
+
+
+@given(
+    parsers.re(
+        r'(?P<ticker>\w+) has clean daily bars up to "(?P<last>[^"]+)", '
+        r'and its "(?P<day>[^"]+)" bar is (?P<state>not stored|clean|quarantined)$'
+    )
+)
+def _clean_up_to_with(read: ReadWorld, ticker: str, last: str, day: str, state: str) -> None:
+    _clean_bars(read, ticker, last)
+    if state == "quarantined":
+        _quarantine_bar(read, ticker, D(day), read.reader.calendar.open_close_utc(D(day))[1])
+    elif state == "clean":
+        assert D(last) >= D(day)  # the bar is in the clean range
+
+
+@then("the read does not fail")
+def _no_fail(read: ReadWorld) -> None:
+    assert read.error is None, read.error
+    assert read.result is not None
+
+
+@then(parsers.parse('the last complete session is "{day}"'))
+def _last_complete(read: ReadWorld, day: str) -> None:
+    assert read.result is not None
+    assert read.result.last_complete_session == D(day)
+
+
+@then(parsers.parse('the notices are "{text}"'))
+def _notices_are(read: ReadWorld, text: str) -> None:
+    assert read.result is not None
+    got = {n.code: n.symbols for n in read.result.notices}
+    if text == "none":
+        assert got == {}
+        return
+    codes, _, symbols = text.partition(" for ")
+    assert sorted(got) == sorted(c.strip() for c in codes.split(","))
+    assert got["STALE_DATA"] == tuple(s.strip() for s in symbols.split(" and "))
+
+
+def _write_bar(read: ReadWorld, ticker: str, day: date, close: str, at: datetime) -> None:
+    repo = Repository(read.reader.store)
+    sid = read.sids.get(ticker)
+    if sid is None:
+        sid = repo.ensure_security(
+            ticker,
+            security_type="stock",
+            name=ticker,
+            source="test",
+            retrieved_at=at,
+            valid_from=day,
+        )
+        read.sids[ticker] = sid
+    p = Decimal(close)
+    saved = read.clock.now()
+    read.clock.set(at)
+    repo.upsert_daily_bar(sid, day, (p, p, p, p), 1000, source="test", retrieved_at=at, run_id=None)
+    read.clock.set(saved)
+
+
+@given(parsers.parse('{ticker} has a bar for "{day}" with close "{close}" retrieved at "{at}"'))
+def _bar_at(read: ReadWorld, ticker: str, day: str, close: str, at: str) -> None:
+    _write_bar(read, ticker, D(day), close, _utc(at))
+    read.last_day = D(day)
+
+
+@given(parsers.parse('that bar was corrected to close "{close}" at "{at}"'))
+def _corrected(read: ReadWorld, close: str, at: str) -> None:
+    assert read.last_day is not None
+    _write_bar(read, "AAA", read.last_day, close, _utc(at))
+
+
+@when(
+    parsers.parse(
+        'I read the daily bars of {ticker} from "{start}" to "{end}" with adjustment "{adj}" '
+        'as of "{as_of}"'
+    )
+)
+def _read_range_as_of(
+    read: ReadWorld, ticker: str, start: str, end: str, adj: str, as_of: str
+) -> None:
+    _call(read, [ticker], D(start), D(end), adjustment=adj, as_of=_utc(as_of))
+
+
+@then(parsers.parse('the close of "{day}" is "{close}"'))
+def _close_is(read: ReadWorld, day: str, close: str) -> None:
+    assert read.result is not None
+    closes = {b.session_date: b.close for b in read.result.bars}
+    assert closes.get(D(day)) == (None if close == "none" else Decimal(close))
+
+
+@given(parsers.parse('{ticker} has a cash dividend "{amount}" with ex-date "{ex}" known at "{at}"'))
+def _dividend(read: ReadWorld, ticker: str, amount: str, ex: str, at: str) -> None:
+    repo = Repository(read.reader.store)
+    known = _utc(at)
+    sid = repo.ensure_security(
+        ticker,
+        security_type="stock",
+        name=ticker,
+        source="test",
+        retrieved_at=known,
+        valid_from=D("2024-01-02"),
+    )
+    repo.upsert_action(
+        sid,
+        action_type="cash_dividend",
+        ex_date=D(ex),
+        source="test",
+        retrieved_at=known,
+        known_at=known,
+        cash_amount=Decimal(amount),
+    )
+
+
+@when(parsers.parse('I read the corporate actions of {ticker} for {year:d} as of "{as_of}"'))
+def _read_actions(read: ReadWorld, ticker: str, year: int, as_of: str) -> None:
+    with api.use_reader(read.reader):
+        read.actions = api.get_corporate_actions(
+            [ticker], date(year, 1, 1), date(year, 12, 31), as_of=_utc(as_of)
+        )

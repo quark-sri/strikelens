@@ -203,20 +203,20 @@ day N+1. Run it again and check that nothing changes.
 
 ### Tests for User Story 4 (write first, they must fail)
 
-- [ ] T065 [P] [US4] [unit] Refresh plan, cross-check, revision and run rules in `tests/unit/test_refresh_rules.py`: TC-090, TC-091, TC-157, TC-158, TC-159 (features/refresh.feature)
-- [ ] T066 [P] [US4] [unit] Stale-data rule in `tests/unit/test_stale_rule.py`: TC-160 (features/read-api.feature)
-- [ ] T067 [P] [US4] [integration] Refresh runs in `tests/integration/test_refresh.py`: TC-092, TC-095, TC-096, TC-097, TC-098, TC-163, TC-181, TC-183 (features/refresh.feature)
-- [ ] T068 [P] [US4] [integration] Refresh timing (marker `slow`) in `tests/integration/test_refresh_performance.py`: TC-099 (features/refresh.feature)
-- [ ] T069 [P] [US4] [api] Bind the `@api` scenarios of features/refresh.feature in `tests/contract/test_refresh_cli.py` with steps in `tests/contract/steps/refresh_steps.py`: TC-093, TC-165, TC-166, TC-167
-- [ ] T070 [P] [US4] [api] Bind the stale and as-of scenarios of features/read-api.feature in `tests/contract/test_read_api_stale.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-103, TC-104, TC-168, TC-194
+- [X] T065 [P] [US4] [unit] Refresh plan, cross-check, revision and run rules in `tests/unit/test_refresh_rules.py`: TC-090, TC-091, TC-157, TC-158, TC-159 (features/refresh.feature)
+- [X] T066 [P] [US4] [unit] Stale-data rule in `tests/unit/test_stale_rule.py`: TC-160 (features/read-api.feature)
+- [X] T067 [P] [US4] [integration] Refresh runs in `tests/integration/test_refresh.py`: TC-092, TC-095, TC-096, TC-097, TC-098, TC-163, TC-181, TC-183 (features/refresh.feature)
+- [X] T068 [P] [US4] [integration] Refresh timing (marker `slow`) in `tests/integration/test_refresh_performance.py`: TC-099 (features/refresh.feature)
+- [X] T069 [P] [US4] [api] Bind the `@api` scenarios of features/refresh.feature in `tests/contract/test_refresh_cli.py` with steps in `tests/contract/steps/refresh_steps.py`: TC-093, TC-165, TC-166, TC-167
+- [X] T070 [P] [US4] [api] Bind the stale and as-of scenarios of features/read-api.feature in `tests/contract/test_read_api_stale.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-103, TC-104, TC-168, TC-194
 
 ### Implementation for User Story 4
 
-- [ ] T071 [US4] Add the revision logic to `src/strikelens/marketdata/store/repositories.py`: a write with the same values changes nothing; a write with different values updates the bar and writes data-model.md `bar_revision.old_values`, `bar_revision.new_values` and `bar_revision.changed_at` (FR-018, FR-020)
-- [ ] T072 [US4] Implement the refresh plan in `src/strikelens/marketdata/ingest/refresh.py`: new sessions after the last stored session up to `last_closed_session()`, each fetched only at or after its close plus `min_delay_minutes` (FR-019a); the `recheck_sessions` sessions counted back from the last stored session (FR-020a, Q36); no vendor request on a day with no session, result `market_closed` (FR-017a); `no_new_data` otherwise
-- [ ] T073 [US4] Implement the refresh run in `src/strikelens/marketdata/ingest/refresh.py`: load new corporate actions, use the fallback flow, run the quality checks, set data-model.md `ingestion_run.data_date`, and run the cross-check sample with the difference as a percentage of the primary close, equal to the tolerance inside (FR-021c, FR-021d, Q37)
-- [ ] T074 [US4] Add `last_complete_session` (data-model.md "Last complete session", Q32) and the per-symbol `STALE_DATA` notice (delisted symbols are not stale) to the results of `src/strikelens/marketdata/api.py`, and apply `bar_revision.changed_at` in `as_of` reads (FR-032b, FR-033)
-- [ ] T075 [US4] Add `strikelens data refresh [--resume]` to `src/strikelens/cli/data.py` with the lock, the exit codes and the messages in contracts/cli.md
+- [X] T071 [US4] Add the revision logic to `src/strikelens/marketdata/store/repositories.py`: a write with the same values changes nothing; a write with different values updates the bar and writes data-model.md `bar_revision.old_values`, `bar_revision.new_values` and `bar_revision.changed_at` (FR-018, FR-020)
+- [X] T072 [US4] Implement the refresh plan in `src/strikelens/marketdata/ingest/refresh.py`: new sessions after the last stored session up to `last_closed_session()`, each fetched only at or after its close plus `min_delay_minutes` (FR-019a); the `recheck_sessions` sessions counted back from the last stored session (FR-020a, Q36); no vendor request on a day with no session, result `market_closed` (FR-017a); `no_new_data` otherwise
+- [X] T073 [US4] Implement the refresh run in `src/strikelens/marketdata/ingest/refresh.py`: load new corporate actions, use the fallback flow, run the quality checks, set data-model.md `ingestion_run.data_date`, and run the cross-check sample with the difference as a percentage of the primary close, equal to the tolerance inside (FR-021c, FR-021d, Q37)
+- [X] T074 [US4] Add `last_complete_session` (data-model.md "Last complete session", Q32) and the per-symbol `STALE_DATA` notice (delisted symbols are not stale) to the results of `src/strikelens/marketdata/api.py`, and apply `bar_revision.changed_at` in `as_of` reads (FR-032b, FR-033)
+- [X] T075 [US4] Add `strikelens data refresh [--resume]` to `src/strikelens/cli/data.py` with the lock, the exit codes and the messages in contracts/cli.md
 
 **Checkpoint**: The data stays current each day.
 

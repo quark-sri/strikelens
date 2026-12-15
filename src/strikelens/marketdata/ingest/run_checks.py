@@ -88,6 +88,10 @@ def run_checks(
             vendor_reasons=reasons,
         )
         counts["gaps"] += sum(_add(repo, sid, g, scope.run_id, {"ticker": ticker}) for g in gaps)
+        have = {d.isoformat() for d in bar_days}
+        for item in repo.open_items(sid):
+            if item["check_name"] == "gap" and item["target_key"].get("session_date") in have:
+                repo.decide_item(int(item["item_id"]), "closed", decided_by=None, note=None)
         expected = expected_sessions(scope.sessions, security.listed_on, security.delisted_on)
         repo.update_security(sid, history_status=history_status(expected, bar_days))
 
