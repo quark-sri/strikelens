@@ -19,6 +19,7 @@ from strikelens.marketdata.domain import (
 )
 from strikelens.marketdata.ingest.fallback import FetchResult, fetch_daily
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
+from strikelens.marketdata.membership import resolve_universe
 from strikelens.marketdata.ports import (
     AssetSource,
     CorporateActionSource,
@@ -111,12 +112,24 @@ class BackfillReport:
 COUNT_KEYS = ("added", "changed", "quarantined", "gaps", "fallback_used", "actions")
 
 
-def default_universe(config: MarketDataConfig) -> list[str]:
-    """US1 universe: the configured ETFs and the watchlist. Index members come in US5."""
-    seen: dict[str, None] = {}
-    for ticker in (*config.universe.etfs, *config.universe.watchlist):
-        seen.setdefault(ticker.upper(), None)
-    return list(seen)
+def default_universe(
+    config: MarketDataConfig,
+    repo: Repository | None = None,
+    window: tuple[date, date] | None = None,
+) -> list[str]:
+    """FR-001: the members of the configured indexes at any time in ``window`` (so that old
+    members keep their history, FR-008), then the ETFs and the watchlist."""
+    members: dict[str, list[str]] = {}
+    if repo is not None and window is not None:
+        for index_code in config.universe.indexes:
+            members[index_code] = [
+                t
+                for sid in repo.member_sids_between(index_code, *window)
+                if (t := repo.ticker_of(sid, window[1]) or repo.ticker_of(sid)) is not None
+            ]
+    return resolve_universe(
+        members, list(config.universe.indexes), config.universe.etfs, config.universe.watchlist
+    )
 
 
 def run_backfill(
@@ -148,9 +161,13 @@ def run_backfill(
         next_batch = int(checkpoint["next_batch"])
         batch_size = int(checkpoint["batch_size"])
     else:
-        universe = [s.upper() for s in symbols] if symbols else default_universe(ctx.config)
         first, last_day = plan_window(
             ctx.calendar, now, daily_years=ctx.config.history.daily_years, start=start
+        )
+        universe = (
+            [s.upper() for s in symbols]
+            if symbols
+            else default_universe(ctx.config, repo, (first, last_day))
         )
         next_batch = 0
     sessions = [s.day for s in ctx.calendar.sessions(first, last_day)]

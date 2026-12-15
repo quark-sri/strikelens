@@ -12,7 +12,7 @@ from pytest_bdd import given, parsers, then, when
 from strikelens.calendar.xnys import XnysCalendar
 from strikelens.marketdata import api
 from strikelens.marketdata.api import MarketDataReader
-from strikelens.marketdata.domain import ActionsResult, BarsResult
+from strikelens.marketdata.domain import ActionsResult, BarsResult, MembersResult
 from strikelens.marketdata.quality.quarantine import Quarantine
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository
@@ -30,6 +30,7 @@ class ReadWorld:
     sids: dict[str, int] = field(default_factory=dict)  # tickers, and item IDs as item:...
     last_day: date | None = None  # the bar of the last "has a bar for" step
     actions: ActionsResult | None = None
+    members: MembersResult | None = None
 
 
 @pytest.fixture

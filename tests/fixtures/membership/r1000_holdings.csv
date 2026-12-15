@@ -1,0 +1,9 @@
+iShares Russell 1000 ETF
+Fund Holdings as of,"Dec 15, 2026"
+Inception Date,"May 15, 2000"
+Shares Outstanding,"1,000,000.00"
+ 
+Ticker,Name,Sector,Asset Class,Market Value,Weight (%),Notional Value,Quantity,Price
+"AAA","AAA CORP","Information Technology","Equity","1,000.00","0.50","1,000.00","10.00","100.00"
+"DDD","DDD INC","Health Care","Equity","900.00","0.45","900.00","9.00","100.00"
+"USD","USD CASH","Cash and/or Derivatives","Cash","50.00","0.05","50.00","50.00","1.00"

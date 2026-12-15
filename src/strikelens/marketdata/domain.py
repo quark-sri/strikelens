@@ -211,6 +211,7 @@ class MembershipData:
     current: tuple[str, ...] = ()
     changes: tuple[MembershipChange, ...] = ()
     snapshot_date: date | None = None
+    covers_from: date | None = None  # the first date that the change list covers (FR-013c)
 
 
 # --- Ticker periods (FR-003, data-model.md ticker_history) --------------------------------

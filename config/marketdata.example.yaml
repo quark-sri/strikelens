@@ -91,13 +91,13 @@ sources:
 membership:                       # sources are files or URLs that the owner sets (research R6)
   SP500:
     method: change_list
-    source: config/membership/sp500_changes.csv
+    source: config/membership/sp500_changes.json
     parser: sp500_changes
     min_members: 500
     max_members: 505
   NDX:
     method: change_list
-    source: config/membership/ndx_changes.csv
+    source: config/membership/ndx_changes.json
     parser: ndx_changes
     min_members: 100
     max_members: 103

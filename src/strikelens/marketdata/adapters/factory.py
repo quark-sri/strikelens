@@ -10,9 +10,11 @@ from strikelens.config.marketdata import MarketDataConfig, Secrets
 from strikelens.core.clock import Clock
 from strikelens.marketdata.adapters.alpaca import AlpacaAdapter
 from strikelens.marketdata.adapters.http import VendorHttp
+from strikelens.marketdata.adapters.membership_change_list import ChangeListMembership
+from strikelens.marketdata.adapters.membership_etf_holdings import EtfHoldingsMembership
 from strikelens.marketdata.adapters.ratelimit import RateLimiter
 from strikelens.marketdata.adapters.tiingo import TiingoAdapter
-from strikelens.marketdata.ports import TradingCalendar
+from strikelens.marketdata.ports import MembershipSource, TradingCalendar
 
 
 def make_alpaca(
@@ -49,3 +51,14 @@ def make_tiingo(
     return TiingoAdapter(
         VendorHttp("tiingo", client, limiter, config.http), t, clock=clock, calendar=cal
     )
+
+
+def make_membership_sources(config: MarketDataConfig, clock: Clock) -> list[MembershipSource]:
+    """One source for each configured index, with the parser from configuration (R6)."""
+    out: list[MembershipSource] = []
+    for index_code, item in config.membership.items():
+        if item.parser == "etf_holdings_csv":
+            out.append(EtfHoldingsMembership(index_code, item.source, clock=clock))
+        else:
+            out.append(ChangeListMembership(index_code, item.source, item.parser, clock=clock))
+    return out

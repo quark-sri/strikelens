@@ -233,19 +233,19 @@ before and after each change.
 
 ### Tests for User Story 5 (write first, they must fail)
 
-- [ ] T076 [P] [US5] Create recorded membership fixtures in `tests/fixtures/membership/`: S&P 500 and Nasdaq 100 change lists with 20 dated changes, a Russell 1000 ETF holdings file, a delisted member, a ticker change, and the hand-typed `expected_members.json`
-- [ ] T077 [P] [US5] [unit] Membership build rules in `tests/unit/test_membership.py`: TC-110, TC-111, TC-112, TC-177, TC-178, TC-179, TC-180, TC-188, TC-189, TC-195 (features/membership.feature)
-- [ ] T078 [P] [US5] [unit] Universe resolution in `tests/unit/test_universe.py`: TC-020, TC-021 (features/universe.feature)
-- [ ] T079 [P] [US5] [integration] Membership with the store in `tests/integration/test_membership.py`: TC-024, TC-113, TC-114, TC-115, TC-116, TC-118, TC-196 (features/membership.feature, features/universe.feature)
-- [ ] T080 [P] [US5] [api] Bind the `@api` scenarios of features/membership.feature in `tests/contract/test_membership.py` with steps in `tests/contract/steps/membership_steps.py`: TC-117, TC-173
+- [X] T076 [P] [US5] Create recorded membership fixtures in `tests/fixtures/membership/`: S&P 500 and Nasdaq 100 change lists with 20 dated changes, a Russell 1000 ETF holdings file, a delisted member, a ticker change, and the hand-typed `expected_members.json`
+- [X] T077 [P] [US5] [unit] Membership build rules in `tests/unit/test_membership.py`: TC-110, TC-111, TC-112, TC-177, TC-178, TC-179, TC-180, TC-188, TC-189, TC-195 (features/membership.feature)
+- [X] T078 [P] [US5] [unit] Universe resolution in `tests/unit/test_universe.py`: TC-020, TC-021 (features/universe.feature)
+- [X] T079 [P] [US5] [integration] Membership with the store in `tests/integration/test_membership.py`: TC-024, TC-113, TC-114, TC-115, TC-116, TC-118, TC-196 (features/membership.feature, features/universe.feature)
+- [X] T080 [P] [US5] [api] Bind the `@api` scenarios of features/membership.feature in `tests/contract/test_membership.py` with steps in `tests/contract/steps/membership_steps.py`: TC-117, TC-173
 
 ### Implementation for User Story 5
 
-- [ ] T081 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_change_list.py`: parsers `sp500_changes` and `ndx_changes` from the configured source; the source version goes into the provenance
-- [ ] T082 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_etf_holdings.py`: parser `etf_holdings_csv` for the Russell 1000 snapshot
-- [ ] T083 [US5] Implement `src/strikelens/marketdata/ingest/membership.py`: build the history backward from today's list and the changes into data-model.md `index_membership.start_date` and `index_membership.end_date`; a change on a non-session date applies on the next session (FR-013e); an inconsistent change list or a member count out of range stops the build and stores nothing (FR-013a, FR-013d); merge each snapshot into data-model.md `membership_snapshot.snapshot_date` with no change on a repeat load, and leave out an unknown ticker with a warning (FR-013b, FR-013f); set data-model.md `index_history_coverage.full_history_from` and `index_history_coverage.method` (FR-013c); close and open `ticker_history` periods on ticker changes
-- [ ] T084 [US5] Add `get_index_members` and `get_universe` to `src/strikelens/marketdata/api.py`: members on a non-session date are those of the last session before it (FR-014); `SURVIVORSHIP_BIAS` names the index (FR-015); `HISTORY_NOT_AVAILABLE` on member reads and on `get_daily_bars` for a symbol with no history, and no `SURVIVORSHIP_BIAS` on bar reads (FR-008a, Q33); an unknown index raises `InvalidRequestError`
-- [ ] T085 [US5] Add `strikelens data membership refresh` to `src/strikelens/cli/data.py`, and change `src/strikelens/marketdata/ingest/backfill.py` and `src/strikelens/marketdata/ingest/refresh.py` to resolve the universe from the configured indexes with `get_universe` (FR-001)
+- [X] T081 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_change_list.py`: parsers `sp500_changes` and `ndx_changes` from the configured source; the source version goes into the provenance
+- [X] T082 [P] [US5] Implement `src/strikelens/marketdata/adapters/membership_etf_holdings.py`: parser `etf_holdings_csv` for the Russell 1000 snapshot
+- [X] T083 [US5] Implement `src/strikelens/marketdata/ingest/membership.py`: build the history backward from today's list and the changes into data-model.md `index_membership.start_date` and `index_membership.end_date`; a change on a non-session date applies on the next session (FR-013e); an inconsistent change list or a member count out of range stops the build and stores nothing (FR-013a, FR-013d); merge each snapshot into data-model.md `membership_snapshot.snapshot_date` with no change on a repeat load, and leave out an unknown ticker with a warning (FR-013b, FR-013f); set data-model.md `index_history_coverage.full_history_from` and `index_history_coverage.method` (FR-013c); close and open `ticker_history` periods on ticker changes
+- [X] T084 [US5] Add `get_index_members` and `get_universe` to `src/strikelens/marketdata/api.py`: members on a non-session date are those of the last session before it (FR-014); `SURVIVORSHIP_BIAS` names the index (FR-015); `HISTORY_NOT_AVAILABLE` on member reads and on `get_daily_bars` for a symbol with no history, and no `SURVIVORSHIP_BIAS` on bar reads (FR-008a, Q33); an unknown index raises `InvalidRequestError`
+- [X] T085 [US5] Add `strikelens data membership refresh` to `src/strikelens/cli/data.py`, and change `src/strikelens/marketdata/ingest/backfill.py` and `src/strikelens/marketdata/ingest/refresh.py` to resolve the universe from the configured indexes with `get_universe` (FR-001)
 
 **Checkpoint**: Backtests can ask for members on past dates.
 

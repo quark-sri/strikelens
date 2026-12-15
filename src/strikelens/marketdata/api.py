@@ -12,6 +12,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from strikelens.config.marketdata import UniverseConfig
 from strikelens.core.clock import Clock, SystemClock
 from strikelens.core.timeutil import require_aware
 from strikelens.marketdata.adjustment import AdjAction, PriceBar, adjust, to_adjustment
@@ -22,11 +23,18 @@ from strikelens.marketdata.domain import (
     Bar,
     BarsResult,
     InvalidRequestError,
+    MembersResult,
     Notice,
     NoticeCode,
     Session,
 )
 from strikelens.marketdata.ingest.backfill import last_closed_session as _last_closed
+from strikelens.marketdata.membership import (
+    INDEX_CODES,
+    resolve_universe,
+    session_on_or_before,
+    survivorship_notice,
+)
 from strikelens.marketdata.ports import TradingCalendar
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository, from_json
@@ -37,6 +45,8 @@ __all__ = [
     "MarketDataReader",
     "get_corporate_actions",
     "get_daily_bars",
+    "get_index_members",
+    "get_universe",
     "is_session",
     "is_stale",
     "last_closed_session",
@@ -125,10 +135,17 @@ class CalendarReader:
 class MarketDataReader(CalendarReader):
     """The read functions on one store. The module functions use a default reader."""
 
-    def __init__(self, store: Store, calendar: TradingCalendar, clock: Clock | None = None):
+    def __init__(
+        self,
+        store: Store,
+        calendar: TradingCalendar,
+        clock: Clock | None = None,
+        universe: UniverseConfig | None = None,
+    ):
         super().__init__(calendar, clock)
         self.store = store
         self.repo = Repository(store)
+        self.universe = universe or UniverseConfig()
 
     def _sid(self, ticker: str, end: date) -> int | None:
         return self.repo.resolve(ticker, end) or self.repo.resolve_latest(ticker)
@@ -404,6 +421,57 @@ class MarketDataReader(CalendarReader):
         )
         return ActionsResult(actions=tuple(out), as_of=moment, notices=notices)
 
+    # --- index membership and the universe (FR-001, FR-008a, FR-014, FR-015) -------------
+
+    def _members(self, index_code: str, day: date) -> list[tuple[str, int]]:
+        out = []
+        for sid in self.repo.member_sids(index_code, day):
+            ticker = self.repo.ticker_of(sid, day) or self.repo.ticker_of(sid)
+            if ticker is not None:
+                out.append((ticker, sid))
+        return sorted(out)
+
+    def get_index_members(self, index_code: str, on: date) -> MembersResult:
+        """The members on ``on``; a date that is not a session gives the members of the last
+        session before it (FR-014). Rule 5: SURVIVORSHIP_BIAS and HISTORY_NOT_AVAILABLE."""
+        if index_code not in INDEX_CODES:
+            raise InvalidRequestError(
+                f"unknown index {index_code!r}; allowed: {', '.join(INDEX_CODES)}"
+            )
+        day = session_on_or_before(self.calendar, on)
+        members = self._members(index_code, day)
+        notices: list[Notice] = []
+        bias = survivorship_notice(self.repo.coverage(), [index_code], on)
+        if bias is not None:
+            notices.append(bias)
+        missing = [
+            t
+            for t, sid in members
+            if (s := self.repo.get_security(sid)) is not None
+            and s.history_status == "not_available"
+        ]
+        if missing:
+            notices.append(
+                Notice(
+                    NoticeCode.HISTORY_NOT_AVAILABLE,
+                    f"no source has history for {', '.join(missing)}",
+                    symbols=tuple(missing),
+                )
+            )
+        return MembersResult(index_code, on, tuple(t for t, _ in members), tuple(notices))
+
+    def get_universe(self, name: str, on: date) -> MembersResult:
+        """The configured universe on ``on`` (FR-001): index members, ETFs and the watchlist.
+        Only the indexes give a SURVIVORSHIP_BIAS notice (FR-015, EC-11)."""
+        if name != "default":
+            raise InvalidRequestError(f"unknown universe {name!r}; allowed: default")
+        day = session_on_or_before(self.calendar, on)
+        indexes: list[str] = list(self.universe.indexes)
+        members = {i: [t for t, _ in self._members(i, day)] for i in indexes}
+        symbols = resolve_universe(members, indexes, self.universe.etfs, self.universe.watchlist)
+        bias = survivorship_notice(self.repo.coverage(), indexes, on)
+        return MembersResult(name, on, tuple(symbols), (bias,) if bias else ())
+
 
 # --- module functions (the contract) -----------------------------------------------------------
 
@@ -423,7 +491,9 @@ def _default_reader() -> MarketDataReader:
         config = load_config(Path(os.environ.get("STRIKELENS_CONFIG", "config/marketdata.yaml")))
         clock = SystemClock()
         store = Store.open(Path(config.store.path), writer=False, clock=clock)
-        _reader = MarketDataReader(store, XnysCalendar(config.extra_closures), clock)
+        _reader = MarketDataReader(
+            store, XnysCalendar(config.extra_closures), clock, universe=config.universe
+        )
     return _reader
 
 
@@ -467,6 +537,14 @@ def get_corporate_actions(
     symbols: Sequence[str], start: date, end: date, *, as_of: datetime | None = None
 ) -> ActionsResult:
     return _default_reader().get_corporate_actions(symbols, start, end, as_of=as_of)
+
+
+def get_index_members(index_code: str, on: date) -> MembersResult:
+    return _default_reader().get_index_members(index_code, on)
+
+
+def get_universe(name: str, on: date) -> MembersResult:
+    return _default_reader().get_universe(name, on)
 
 
 def is_session(day: date) -> bool:

@@ -6,11 +6,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from strikelens.config.marketdata import MarketDataConfig
 from strikelens.core.timeutil import require_aware, to_eastern
 from strikelens.marketdata.domain import SourceUnavailable
 from strikelens.marketdata.ingest.backfill import (
     COUNT_KEYS,
     IngestContext,
+    default_universe,
     fetch_actions,
     write_fetched,
 )
@@ -97,15 +99,30 @@ class RefreshReport:
     error: str | None = None
 
 
-def tracked_tickers(repo: Repository, on: date) -> dict[str, int]:
-    """The tickers that the store follows on ``on``: listed securities with a ticker."""
+def tracked_tickers(
+    repo: Repository, config: MarketDataConfig, on: date, recent_from: date
+) -> dict[str, int]:
+    """The tickers that the refresh follows on ``on`` (FR-001): the universe of that day, and
+    each listed security with a bar since ``recent_from``. An old index member with no recent
+    bar is not asked for again each day."""
     out: dict[str, int] = {}
-    for security in repo.securities():
-        if security.delisted_on is not None and security.delisted_on < on:
+    recent = {
+        int(r[0])
+        for r in repo.store.query(
+            "SELECT DISTINCT sid FROM daily_bar WHERE session_date >= ?", [recent_from]
+        )
+    }
+    for sid in sorted(recent):
+        security = repo.get_security(sid)
+        if security is None or (security.delisted_on is not None and security.delisted_on < on):
             continue
-        ticker = repo.ticker_of(security.sid, on) or repo.ticker_of(security.sid)
+        ticker = repo.ticker_of(sid, on) or repo.ticker_of(sid)
         if ticker is not None:
-            out[ticker] = security.sid
+            out[ticker] = sid
+    for ticker in default_universe(config, repo, (on, on)):
+        found = repo.resolve(ticker, on) or repo.resolve_latest(ticker)
+        if found is not None:
+            out.setdefault(ticker, found)
     return out
 
 
@@ -138,7 +155,7 @@ def run_refresh(ctx: IngestContext, *, batch_size: int = 200) -> RefreshReport:
         return report
     sessions = list(plan.sessions)
     data_date = plan.new_sessions[-1] if plan.new_sessions else last_stored
-    tickers = tracked_tickers(repo, sessions[-1])
+    tickers = tracked_tickers(repo, config, sessions[-1], last_stored - timedelta(days=14))
     names = list(tickers)
     try:
         with repo.store.transaction():

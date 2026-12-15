@@ -569,6 +569,118 @@ class Repository:
         assert created is not None
         return int(created[0]), True
 
+    # --- index membership (FR-013 to FR-015) --------------------------------------------------
+
+    def membership_rows(self, index_code: str) -> list[tuple[int, date, date | None]]:
+        rows = self.store.query(
+            "SELECT sid, start_date, end_date FROM index_membership WHERE index_code = ? "
+            "ORDER BY sid, start_date",
+            [index_code],
+        )
+        return [(int(r[0]), r[1], r[2]) for r in rows]
+
+    def replace_membership(
+        self,
+        index_code: str,
+        rows: Sequence[tuple[int, date, date | None]],
+        *,
+        source: str,
+        retrieved_at: datetime,
+    ) -> bool:
+        """Replace the periods of a change-list index. Equal periods change nothing (FR-018).
+        Return True when the periods changed."""
+        new = sorted(set(rows), key=lambda r: (r[0], r[1]))
+        if new == self.membership_rows(index_code):
+            return False
+        self.store.query("DELETE FROM index_membership WHERE index_code = ?", [index_code])
+        for chunk in range(0, len(new), 500):
+            part = new[chunk : chunk + 500]
+            self.store.query(
+                "INSERT INTO index_membership "
+                "(index_code, sid, start_date, end_date, source, retrieved_at) VALUES "
+                + ", ".join(["(?, ?, ?, ?, ?, ?)"] * len(part)),
+                [v for sid, s, e in part for v in (index_code, sid, s, e, source, retrieved_at)],
+            )
+        return True
+
+    def open_members(self, index_code: str) -> list[int]:
+        rows = self.store.query(
+            "SELECT sid FROM index_membership WHERE index_code = ? AND end_date IS NULL",
+            [index_code],
+        )
+        return [int(r[0]) for r in rows]
+
+    def close_member(self, index_code: str, sid: int, end: date) -> None:
+        self.store.query(
+            "UPDATE index_membership SET end_date = ? "
+            "WHERE index_code = ? AND sid = ? AND end_date IS NULL",
+            [end, index_code, sid],
+        )
+
+    def open_member(
+        self, index_code: str, sid: int, start: date, *, source: str, retrieved_at: datetime
+    ) -> None:
+        self.store.query(
+            "INSERT INTO index_membership "
+            "(index_code, sid, start_date, end_date, source, retrieved_at) "
+            "VALUES (?, ?, ?, NULL, ?, ?)",
+            [index_code, sid, start, source, retrieved_at],
+        )
+
+    def member_sids(self, index_code: str, day: date) -> list[int]:
+        rows = self.store.query(
+            "SELECT DISTINCT sid FROM index_membership WHERE index_code = ? AND start_date <= ? "
+            "AND (end_date IS NULL OR ? < end_date) ORDER BY sid",
+            [index_code, day, day],
+        )
+        return [int(r[0]) for r in rows]
+
+    def member_sids_between(self, index_code: str, first: date, last: date) -> list[int]:
+        """The sids with a period that overlaps [first, last] (a backfill keeps old members)."""
+        rows = self.store.query(
+            "SELECT DISTINCT sid FROM index_membership WHERE index_code = ? AND start_date <= ? "
+            "AND (end_date IS NULL OR ? < end_date) ORDER BY sid",
+            [index_code, last, first],
+        )
+        return [int(r[0]) for r in rows]
+
+    def coverage(self) -> dict[str, date]:
+        rows = self.store.query("SELECT index_code, full_history_from FROM index_history_coverage")
+        return {str(r[0]): r[1] for r in rows}
+
+    def set_coverage(self, index_code: str, full_history_from: date, method: str) -> None:
+        self.store.query(
+            "INSERT INTO index_history_coverage (index_code, full_history_from, method, "
+            "updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (index_code) DO UPDATE SET "
+            "full_history_from = excluded.full_history_from, method = excluded.method, "
+            "updated_at = excluded.updated_at",
+            [index_code, full_history_from, method, self.store.clock.now()],
+        )
+
+    def add_snapshot(
+        self,
+        index_code: str,
+        snapshot_date: date,
+        tickers: Sequence[str],
+        *,
+        source: str,
+        retrieved_at: datetime,
+        run_id: str | None,
+    ) -> bool:
+        """Save a raw snapshot. Return False when a snapshot of that date exists already."""
+        if self.store.one(
+            "SELECT 1 FROM membership_snapshot WHERE index_code = ? AND snapshot_date = ?",
+            [index_code, snapshot_date],
+        ):
+            return False
+        self.store.query(
+            "INSERT INTO membership_snapshot "
+            "(index_code, snapshot_date, tickers, source, retrieved_at, run_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [index_code, snapshot_date, to_json(list(tickers)), source, retrieved_at, run_id],
+        )
+        return True
+
     # --- quality items (FR-024, FR-027) -------------------------------------------------------
 
     def add_quality_item(

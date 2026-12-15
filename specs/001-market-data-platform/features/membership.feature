@@ -25,7 +25,7 @@ Feature: Point-in-time index membership
   Scenario Outline: Members on a date that is not a session
     # Fails when a weekend date fails or gives an empty list.
     Given today's list contains "XYZ" and "ABC"
-    And the changes are: "2020-09-21" XYZ added and ABC removed
+    And the changes are: "2020-09-21" XYZ added and ABC removed; "2022-03-21" ABC added
     When I build the periods and ask for the members on "<date>"
     Then I get the members of "2020-09-18" and no error
 

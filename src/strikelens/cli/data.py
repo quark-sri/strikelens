@@ -15,6 +15,7 @@ from strikelens.cli.wiring import Sources
 from strikelens.config.marketdata import config_version
 from strikelens.core.logging import bind_run, get_logger, unbind_run
 from strikelens.core.timeutil import format_eastern, to_eastern
+from strikelens.marketdata.adapters.factory import make_membership_sources
 from strikelens.marketdata.domain import InvalidRequestError
 from strikelens.marketdata.ingest.backfill import (
     BackfillReport,
@@ -23,6 +24,7 @@ from strikelens.marketdata.ingest.backfill import (
     last_closed_session,
     run_backfill,
 )
+from strikelens.marketdata.ingest.membership import run_membership_refresh
 from strikelens.marketdata.ingest.refresh import RefreshReport, run_refresh
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
 from strikelens.marketdata.quality.quarantine import Quarantine
@@ -169,6 +171,49 @@ def refresh(
     with app.writer_store() as store:
         report = run_refresh(_ingest_context(app, store, sources))
     _report("refresh", report, as_json)
+    raise typer.Exit(int(RESULT_EXIT[report.result]))
+
+
+membership_app = typer.Typer(help="Index membership.", no_args_is_help=True)
+data_app.add_typer(membership_app, name="membership")
+
+
+@membership_app.command("refresh")
+def membership_refresh(
+    ctx: typer.Context,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Load the index change lists and take a Russell 1000 snapshot (FR-013a, FR-013b)."""
+    app = get_context(ctx)
+    config = app.config()
+    if not config.membership:
+        fail(ExitCode.CONFIG, "configuration error: no membership sources are configured")
+    sources = make_membership_sources(config, app.clock)
+    with app.writer_store() as store:
+        report = run_membership_refresh(
+            Repository(store),
+            config,
+            config_version(config),
+            app.get_calendar(),
+            app.clock,
+            sources,
+        )
+    bind_run(report.run_id)
+    log.info("membership_finished", result=report.result, changed=report.changed)
+    unbind_run()
+    lines = [f"Run      {report.run_id}", f"Result   {report.result}"]
+    lines += [f"{k:<8}{'changed' if v else 'no change'}" for k, v in report.changed.items()]
+    lines += [f"Warning  {w}" for w in report.warnings]
+    if report.error:
+        lines.append(f"Error    {report.error}")
+    data = {
+        "run_id": report.run_id,
+        "result": report.result,
+        "changed": report.changed,
+        "warnings": report.warnings,
+        "error": report.error,
+    }
+    emit(as_json, data, lines)
     raise typer.Exit(int(RESULT_EXIT[report.result]))
 
 
