@@ -282,18 +282,18 @@ early-close day and a normal day. Check the bars and the checks.
 
 ### Tests for User Story 7 (write first, they must fail)
 
-- [ ] T090 [P] [US7] Record Alpaca 5-minute fixtures in `tests/fixtures/alpaca/intraday/` for 2025-11-26 (with one bad bar) and the early close on 2025-11-28 (with after-hours bars)
-- [ ] T091 [P] [US7] [unit] Intraday rules in `tests/unit/test_intraday.py`: TC-131, TC-134, TC-176, TC-190, TC-197 (features/intraday.feature)
-- [ ] T092 [P] [US7] [integration] Intraday refresh in `tests/integration/test_intraday.py`: TC-130, TC-132, TC-133, TC-164, TC-175 (features/intraday.feature)
-- [ ] T093 [P] [US7] [api] Bind the `@api` scenario of features/intraday.feature in `tests/contract/test_intraday_read.py` with steps in `tests/contract/steps/intraday_steps.py`: TC-135
+- [X] T090 [P] [US7] Record Alpaca 5-minute fixtures in `tests/fixtures/alpaca/intraday/` for 2025-11-26 (with one bad bar) and the early close on 2025-11-28 (with after-hours bars)
+- [X] T091 [P] [US7] [unit] Intraday rules in `tests/unit/test_intraday.py`: TC-131, TC-134, TC-176, TC-190, TC-197 (features/intraday.feature)
+- [X] T092 [P] [US7] [integration] Intraday refresh in `tests/integration/test_intraday.py`: TC-130, TC-132, TC-133, TC-164, TC-175 (features/intraday.feature)
+- [X] T093 [P] [US7] [api] Bind the `@api` scenario of features/intraday.feature in `tests/contract/test_intraday_read.py` with steps in `tests/contract/steps/intraday_steps.py`: TC-135
 
 ### Implementation for User Story 7
 
-- [ ] T094 [US7] Add the `IntradayBarSource` method for the `5m` interval to `src/strikelens/marketdata/adapters/alpaca.py`
-- [ ] T095 [US7] Add the intraday writes to `src/strikelens/marketdata/store/repositories.py` by (data-model.md `intraday_bar.sid`, `intraday_bar.interval`, `intraday_bar.start_utc`), with the revision logic of T071; reject a bar whose data-model.md `intraday_bar.start_utc` is not inside the regular session, or whose interval has not ended
-- [ ] T096 [US7] Build the 1-hour bars from the 5-minute bars in `src/strikelens/marketdata/ingest/intraday.py`: hours counted from the session open, the last hour ends at the close, no hour bar when one of its 5-minute bars is missing or quarantined (FR-009a)
-- [ ] T097 [US7] Add the intraday refresh to `src/strikelens/marketdata/ingest/refresh.py` and the `--intraday` option to `strikelens data refresh` in `src/strikelens/cli/data.py`: watchlist symbols only, depth from `history.intraday_days` in calendar days, the quality checks on intraday bars
-- [ ] T098 [US7] Add `get_intraday_bars` to `src/strikelens/marketdata/api.py` with the same adjustment, quarantine and stale rules as daily bars
+- [X] T094 [US7] Add the `IntradayBarSource` method for the `5m` interval to `src/strikelens/marketdata/adapters/alpaca.py`
+- [X] T095 [US7] Add the intraday writes to `src/strikelens/marketdata/store/repositories.py` by (data-model.md `intraday_bar.sid`, `intraday_bar.interval`, `intraday_bar.start_utc`), with the revision logic of T071; reject a bar whose data-model.md `intraday_bar.start_utc` is not inside the regular session, or whose interval has not ended
+- [X] T096 [US7] Build the 1-hour bars from the 5-minute bars in `src/strikelens/marketdata/ingest/intraday.py`: hours counted from the session open, the last hour ends at the close, no hour bar when one of its 5-minute bars is missing or quarantined (FR-009a)
+- [X] T097 [US7] Add the intraday refresh to `src/strikelens/marketdata/ingest/refresh.py` and the `--intraday` option to `strikelens data refresh` in `src/strikelens/cli/data.py`: watchlist symbols only, depth from `history.intraday_days` in calendar days, the quality checks on intraday bars
+- [X] T098 [US7] Add `get_intraday_bars` to `src/strikelens/marketdata/api.py` with the same adjustment, quarantine and stale rules as daily bars
 
 **Checkpoint**: All user stories work alone.
 

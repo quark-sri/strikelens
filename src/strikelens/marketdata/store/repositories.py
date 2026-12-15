@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from ulid import ULID
 
+from strikelens.core.timeutil import to_eastern
 from strikelens.marketdata.domain import InvalidRequestError, TickerPeriod, TickerPeriods
 from strikelens.marketdata.store.db import Store
 
@@ -93,6 +94,19 @@ RUN_COLS = (
     "run_id, run_type, config_version, started_at, ended_at, result, data_date, counts, "
     "checkpoint, error"
 )
+
+
+@dataclass(frozen=True)
+class IntradayBarRow:
+    sid: int
+    interval: str
+    start_utc: datetime
+    prices: tuple[Decimal, Decimal, Decimal, Decimal]
+    volume: int
+    source: str
+    retrieved_at: datetime
+    quality_status: str = "clean"
+    quality_note: str | None = None
 
 
 class Repository:
@@ -493,6 +507,116 @@ class Repository:
                 [sid, start, end],
             )
         ]
+
+    # --- intraday bars (FR-009, FR-020) -------------------------------------------------------
+
+    def write_intraday_bars(self, rows: Sequence[IntradayBarRow], run_id: str | None) -> list[str]:
+        """Write many intraday bars by (sid, interval, start_utc). Return "added", "changed" or
+        "same" for each row. A change keeps the old values in ``bar_revision`` (FR-020)."""
+        if not rows:
+            return []
+        keys = sorted({(r.sid, r.interval) for r in rows})
+        starts = [r.start_utc for r in rows]
+        existing: dict[tuple[int, str, datetime], tuple[Any, ...]] = {}
+        for sid, interval in keys:
+            for row in self.store.query(
+                "SELECT start_utc, open, high, low, close, volume, source, retrieved_at "
+                "FROM intraday_bar WHERE sid = ? AND interval = ? AND start_utc BETWEEN ? AND ?",
+                [sid, interval, min(starts), max(starts)],
+            ):
+                existing[(sid, interval, row[0])] = row[1:]
+        outcomes: list[str] = []
+        new: list[IntradayBarRow] = []
+        for r in rows:
+            key = (r.sid, r.interval, r.start_utc)
+            old = existing.get(key)
+            if old is None:
+                existing[key] = (*r.prices, r.volume, r.source, r.retrieved_at)
+                new.append(r)
+                outcomes.append("added")
+                continue
+            old_bar = (
+                Decimal(old[0]),
+                Decimal(old[1]),
+                Decimal(old[2]),
+                Decimal(old[3]),
+                int(old[4]),
+            )
+            if not bar_changed(old_bar, (*r.prices, r.volume)):
+                outcomes.append("same")
+                continue
+            names = ("open", "high", "low", "close")
+            old_values: dict[str, Any] = {
+                k: str(v) for k, v in zip(names, old_bar[:4], strict=True)
+            }
+            old_values |= {"volume": old_bar[4], "source": old[5], "retrieved_at": old[6]}
+            new_values: dict[str, Any] = {k: str(v) for k, v in zip(names, r.prices, strict=True)}
+            new_values |= {"volume": r.volume, "source": r.source, "retrieved_at": r.retrieved_at}
+            self.store.query(
+                "INSERT INTO bar_revision (sid, interval, start_utc, old_values, new_values, "
+                "changed_at, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    r.sid,
+                    r.interval,
+                    r.start_utc,
+                    to_json(old_values),
+                    to_json(new_values),
+                    self.store.clock.now(),
+                    run_id,
+                ],
+            )
+            self.store.query(
+                "UPDATE intraday_bar SET open = ?, high = ?, low = ?, close = ?, volume = ?, "
+                "source = ?, retrieved_at = ?, quality_status = ?, quality_note = ?, run_id = ? "
+                "WHERE sid = ? AND interval = ? AND start_utc = ?",
+                [
+                    *r.prices,
+                    r.volume,
+                    r.source,
+                    r.retrieved_at,
+                    r.quality_status,
+                    r.quality_note,
+                    run_id,
+                    r.sid,
+                    r.interval,
+                    r.start_utc,
+                ],
+            )
+            outcomes.append("changed")
+        for i in range(0, len(new), 500):
+            chunk = new[i : i + 500]
+            params: list[Any] = []
+            for r in chunk:
+                params.extend([r.sid, r.interval, r.start_utc, *r.prices, r.volume, r.source])
+                params.extend([r.retrieved_at, r.quality_status, r.quality_note, run_id])
+            self.store.query(
+                "INSERT INTO intraday_bar (sid, interval, start_utc, open, high, low, close, "
+                "volume, source, retrieved_at, quality_status, quality_note, run_id) VALUES "
+                + ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(chunk)),
+                params,
+            )
+        return outcomes
+
+    def last_intraday_day(self, sid: int, interval: str) -> date | None:
+        row = self.store.one(
+            "SELECT max(start_utc) FROM intraday_bar WHERE sid = ? AND interval = ?",
+            [sid, interval],
+        )
+        if row is None or row[0] is None:
+            return None
+        return to_eastern(row[0]).date()
+
+    def intraday_rows(
+        self, sid: int, interval: str, start_utc: datetime, end_utc: datetime
+    ) -> list[tuple[Any, ...]]:
+        """(start_utc, open, high, low, close, volume, quality_status, source, retrieved_at)
+        of the bars that start in [start_utc, end_utc)."""
+        return self.store.query(
+            "SELECT start_utc, open, high, low, close, volume, quality_status, source, "
+            "retrieved_at FROM intraday_bar WHERE sid = ? AND interval = ? AND start_utc >= ? "
+            "AND start_utc < ? ORDER BY start_utc",
+            [sid, interval, start_utc, end_utc],
+        )
 
     # --- corporate actions (FR-007) -----------------------------------------------------------
 

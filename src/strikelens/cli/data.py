@@ -24,6 +24,7 @@ from strikelens.marketdata.ingest.backfill import (
     last_closed_session,
     run_backfill,
 )
+from strikelens.marketdata.ingest.intraday import IntradayReport, run_intraday_refresh
 from strikelens.marketdata.ingest.membership import run_membership_refresh
 from strikelens.marketdata.ingest.refresh import RefreshReport, run_refresh
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
@@ -68,7 +69,9 @@ def _ingest_context(app: AppContext, store: Store, sources: Sources) -> IngestCo
     )
 
 
-def _report(job: str, report: BackfillReport | RefreshReport, as_json: bool) -> None:
+def _report(
+    job: str, report: BackfillReport | RefreshReport | IntradayReport, as_json: bool
+) -> None:
     """Log and print the run summary of an ingest job (contracts/cli.md)."""
     if report.run_id:
         bind_run(report.run_id)
@@ -89,7 +92,7 @@ def _report(job: str, report: BackfillReport | RefreshReport, as_json: bool) -> 
         "run_id": report.run_id,
         "result": report.result,
         "counts": report.counts,
-        "data_date": report.data_date,
+        "data_date": getattr(report, "data_date", None),
         "error": report.error,
     }
     emit(as_json, data, lines)
@@ -182,16 +185,36 @@ def calendar(
 @data_app.command("refresh")
 def refresh(
     ctx: typer.Context,
+    intraday: Annotated[
+        bool, typer.Option("--intraday", help="Refresh the 5-minute and 1-hour watchlist bars.")
+    ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
 ) -> None:
-    """Add new sessions and corporate actions after the close (FR-017 to FR-021d)."""
+    """Add new sessions and corporate actions after the close (FR-017 to FR-021d). With
+    --intraday, refresh the intraday bars of the watchlist only (FR-009)."""
     app = get_context(ctx)
-    app.config()  # the configuration check comes first (TC-004)
+    config = app.config()  # the configuration check comes first (TC-004)
     sources = app.sources()
+    if intraday:
+        if sources.intraday is None:
+            fail(ExitCode.CONFIG, "configuration error: no intraday source is configured")
+        with app.writer_store() as store:
+            report = run_intraday_refresh(
+                Repository(store),
+                sources.intraday,
+                app.get_calendar(),
+                app.clock.now(),
+                watchlist=config.universe.watchlist,
+                intraday_days=config.history.intraday_days,
+                recheck_sessions=config.refresh.recheck_sessions,
+                config_version=config_version(config),
+            )
+        _report("intraday_refresh", report, as_json)
+        raise typer.Exit(int(RESULT_EXIT[report.result]))
     with app.writer_store() as store:
-        report = run_refresh(_ingest_context(app, store, sources))
-    _report("refresh", report, as_json)
-    raise typer.Exit(int(RESULT_EXIT[report.result]))
+        daily = run_refresh(_ingest_context(app, store, sources))
+    _report("refresh", daily, as_json)
+    raise typer.Exit(int(RESULT_EXIT[daily.result]))
 
 
 @data_app.command("status")
