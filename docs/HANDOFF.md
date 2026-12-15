@@ -1,6 +1,6 @@
 # Handoff — StrikeLens
 
-> **Date:** 2026-12-15 · **Branch:** `main` (spec 001 merged in PR #1) · **Repo:** https://github.com/quark-sri/strikelens (public)
+> **Date:** 2026-12-15 · **Branch:** `develop` (working branch; `main` is protected; spec 001 merged in PR #1) · **Repo:** https://github.com/quark-sri/strikelens (public)
 > **Writing standard:** Simplified Technical English (STE)
 
 Use this document to start a new Claude Code session. Read it from top to bottom.
@@ -131,7 +131,8 @@ Spec 001 (market data platform) is implemented. See section 6 for its status. Sp
 ### Next step
 
 Spec 002 (market intelligence) starts with `/speckit-specify` and the description in the list
-below. It reads its data through the spec 001 read API. GitHub deletes the branch of each
+below. Run it on `develop`, so that the feature branch starts from `develop` (see the branch
+rule in `CLAUDE.md`). It reads its data through the spec 001 read API. GitHub deletes the branch of each
 pull request after the merge.
 
 ### Earlier notes
