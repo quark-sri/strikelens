@@ -30,7 +30,11 @@ This project uses Spec Kit. Do the steps in this order for each feature:
 
 - Do not write application code for a feature that has no approved spec and plan.
 - When behavior changes, change the spec first.
-- The git extension creates one branch for each feature (`NNN-short-name`).
+- Branches: `main` and `develop` are protected (GitHub ruleset): no direct push, no
+  force-push, no deletion. `develop` is the working branch. Start each feature branch
+  (`NNN-short-name`, made by the git extension) from `develop`. Open a pull request from the
+  feature branch to `develop`. When the work is complete, open a pull request from `develop`
+  to `main`.
 
 ## Models in /speckit-implement
 

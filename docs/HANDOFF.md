@@ -1,6 +1,6 @@
 # Handoff — StrikeLens
 
-> **Date:** 2026-12-15 · **Branch:** `001-market-data-platform` (pushed; no pull request yet) · **Repo:** https://github.com/quark-sri/strikelens (public)
+> **Date:** 2026-12-15 · **Branch:** `develop` (working branch; `main` is protected; spec 001 merged in PR #1) · **Repo:** https://github.com/quark-sri/strikelens (public)
 > **Writing standard:** Simplified Technical English (STE)
 
 Use this document to start a new Claude Code session. Read it from top to bottom.
@@ -112,7 +112,7 @@ Spec 001 (market data platform) is implemented. See section 6 for its status. Sp
 
 ### Status of spec 001 (market data platform)
 
-- All phases of `specs/001-market-data-platform/tasks.md` are implemented test-first, one
+- Merged into `main` with PR #1. All phases of `specs/001-market-data-platform/tasks.md` are implemented test-first, one
   commit for each user story: setup and foundation, US1 backfill and read API, US2 calendar,
   US3 quality checks and quarantine, US4 daily refresh, US5 index membership, US6 status and
   summary, US7 intraday bars, then the polish phase.
@@ -123,14 +123,17 @@ Spec 001 (market data platform) is implemented. See section 6 for its status. Sp
   - **T008**: record real vendor responses and the real membership files. Then TC-069 runs, and
     the parsers and fixtures of Q40 are fixed.
   - **TC-140, TC-141, TC-142**: manual checks with the real sources (quickstart.md Part B).
-  - **Constitution PATCH**: `docs/proposals/constitution-exact-decimal-prices.md`.
+  - **Constitution MINOR change** (exact 4-decimal prices): decide on
+    `docs/proposals/constitution-exact-decimal-prices.md`.
 - `/speckit-implement` uses two project subagents: `implementer` (Sonnet) and `reviewer`
   (Opus). See `CLAUDE.md`.
 
 ### Next step
 
-Open a pull request for `001-market-data-platform`. After the merge, start spec 002 with
-`/speckit-specify` (description in the list below).
+Spec 002 (market intelligence) starts with `/speckit-specify` and the description in the list
+below. Run it on `develop`, so that the feature branch starts from `develop` (see the branch
+rule in `CLAUDE.md`). It reads its data through the spec 001 read API. GitHub deletes the branch of each
+pull request after the merge.
 
 ### Earlier notes
 
