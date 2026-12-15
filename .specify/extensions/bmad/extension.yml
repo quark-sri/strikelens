@@ -1,0 +1,64 @@
+schema_version: "1.0"
+
+extension:
+  id: bmad
+  name: "BMAD Advisers for Spec Kit"
+  version: "0.1.0"
+  description: "BMAD Method agents give read-only advice at the Spec Kit steps: the Business Analyst and the Product Manager on the spec, the System Architect on the plan, the Product Owner on the tasks, and the UX Designer on specs with a user interface. Spec Kit stays the source of truth. The owner decides on each finding."
+  author: strikelens
+  license: MIT
+
+requires:
+  speckit_version: ">=0.2.0"
+  tools:
+    - name: uv
+      required: true    # the BMAD agents run scripts in _bmad/ with uv
+    - name: node
+      required: false   # only to install or update BMAD (npx bmad-method)
+
+provides:
+  commands:
+    - name: speckit.bmad.specadvice
+      file: commands/speckit.bmad.specadvice.md
+      description: "Business Analyst and Product Manager review spec.md (read-only advice)"
+    - name: speckit.bmad.archadvice
+      file: commands/speckit.bmad.archadvice.md
+      description: "System Architect reviews plan.md and the design files (read-only advice)"
+    - name: speckit.bmad.tasksadvice
+      file: commands/speckit.bmad.tasksadvice.md
+      description: "Product Owner reviews the slicing of tasks.md (read-only advice)"
+    - name: speckit.bmad.uxadvice
+      file: commands/speckit.bmad.uxadvice.md
+      description: "UX Designer reviews the user interface parts of the spec (read-only advice; only for specs with a UI)"
+
+  config:
+    - name: "bmad-config.yml"
+      template: "bmad-config.yml"
+      description: "Advisers, their BMAD skills, and the advice rules"
+      required: true
+
+hooks:
+  after_specify:
+    command: speckit.bmad.specadvice
+    optional: false
+    priority: 1
+    description: "Business Analyst and Product Manager review the new spec before clarify"
+  after_plan:
+    - command: speckit.bmad.archadvice
+      optional: false
+      priority: 1     # before the qe test design (priorities 2 and 3), so tests follow the final plan
+      description: "System Architect reviews the plan before the test design"
+    - command: speckit.bmad.uxadvice
+      optional: true
+      priority: 1
+      description: "UX Designer reviews UI parts (only for specs with a user interface)"
+  after_tasks:
+    command: speckit.bmad.tasksadvice
+    optional: true
+    priority: 1
+    description: "Product Owner reviews the task slicing"
+
+tags:
+  - "bmad"
+  - "review"
+  - "advisers"

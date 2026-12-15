@@ -1,5 +1,7 @@
 installed:
 - git
+- qe
+- bmad
 settings:
   auto_execute_hooks: true
 hooks:
@@ -40,6 +42,14 @@ hooks:
     description: Auto-commit before implementation planning
     condition: null
   before_tasks:
+  - extension: qe
+    command: speckit.qe.gate
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.qe.gate?
+    description: Check that the reviewed test design exists before task generation
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true
@@ -94,6 +104,14 @@ hooks:
     description: Auto-commit after constitution update
     condition: null
   after_specify:
+  - extension: bmad
+    command: speckit.bmad.specadvice
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.bmad.specadvice?
+    description: Business Analyst and Product Manager (BMAD) review the spec before clarify
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true
@@ -112,6 +130,38 @@ hooks:
     description: Auto-commit after spec clarification
     condition: null
   after_plan:
+  - extension: bmad
+    command: speckit.bmad.archadvice
+    enabled: true
+    optional: false
+    priority: 1
+    prompt: Execute speckit.bmad.archadvice?
+    description: System Architect (BMAD) reviews the plan before the test design
+    condition: null
+  - extension: bmad
+    command: speckit.bmad.uxadvice
+    enabled: true
+    optional: true
+    priority: 1
+    prompt: Execute speckit.bmad.uxadvice?
+    description: UX Designer (BMAD) reviews UI parts (only for specs with a user interface)
+    condition: null
+  - extension: qe
+    command: speckit.qe.testdesign
+    enabled: true
+    optional: false
+    priority: 2
+    prompt: Execute speckit.qe.testdesign?
+    description: Design test cases from the spec after the plan (qestack test-case-designer)
+    condition: null
+  - extension: qe
+    command: speckit.qe.testreview
+    enabled: true
+    optional: false
+    priority: 3
+    prompt: Execute speckit.qe.testreview?
+    description: Review the test cases with independent qestack reviewers and fix the findings
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true
@@ -121,6 +171,14 @@ hooks:
     description: Auto-commit after implementation planning
     condition: null
   after_tasks:
+  - extension: bmad
+    command: speckit.bmad.tasksadvice
+    enabled: true
+    optional: true
+    priority: 1
+    prompt: Execute speckit.bmad.tasksadvice?
+    description: Product Owner (BMAD) reviews the task slicing
+    condition: null
   - extension: git
     command: speckit.git.commit
     enabled: true

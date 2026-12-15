@@ -1,0 +1,54 @@
+schema_version: "1.0"
+
+extension:
+  id: qe
+  name: "qestack Test Design in the Plan Phase"
+  version: "0.1.0"
+  description: "Designs test cases from the spec with qestack skills, reviews them with independent qestack reviewers, and puts each case on a test pyramid layer (unit, integration, api, ui). Runs in the plan phase, before tasks."
+  author: strikelens
+  license: Apache-2.0
+
+requires:
+  speckit_version: ">=0.2.0"
+  tools:
+    - name: qestack
+      required: false   # the library skills need no engine
+
+provides:
+  commands:
+    - name: speckit.qe.testdesign
+      file: commands/speckit.qe.testdesign.md
+      description: "Design traceable test cases from spec.md and plan.md, each on a test pyramid layer"
+    - name: speckit.qe.testreview
+      file: commands/speckit.qe.testreview.md
+      description: "Review test-cases.md with independent qestack reviewers and fix the findings"
+    - name: speckit.qe.gate
+      file: commands/speckit.qe.gate.md
+      description: "Stop /speckit-tasks when the reviewed test design is missing or not accepted"
+
+  config:
+    - name: "qe-config.yml"
+      template: "qe-config.yml"
+      description: "qestack location, test layers, pyramid targets and review settings"
+      required: true
+
+hooks:
+  after_plan:
+    - command: speckit.qe.testdesign
+      optional: false
+      priority: 2     # after the BMAD System Architect advice (priority 1)
+      description: "Design test cases from the spec after the plan"
+    - command: speckit.qe.testreview
+      optional: false
+      priority: 3
+      description: "Review the test cases and fix the findings"
+  before_tasks:
+    command: speckit.qe.gate
+    optional: false
+    priority: 1
+    description: "Check that the reviewed test design exists before task generation"
+
+tags:
+  - "testing"
+  - "qestack"
+  - "test-pyramid"

@@ -1,0 +1,60 @@
+{
+ "corporate_actions": {
+  "forward_splits": [
+   {
+    "symbol": "NVDA",
+    "new_rate": 4,
+    "old_rate": 1,
+    "ex_date": "2021-07-20",
+    "record_date": "2021-06-21",
+    "payable_date": "2021-07-19",
+    "process_date": "2021-07-20"
+   },
+   {
+    "symbol": "NVDA",
+    "new_rate": 10,
+    "old_rate": 1,
+    "ex_date": "2024-06-10",
+    "record_date": "2024-06-06",
+    "payable_date": "2024-06-07",
+    "process_date": "2024-06-10"
+   }
+  ],
+  "reverse_splits": [],
+  "cash_dividends": [
+   {
+    "symbol": "NVDA",
+    "rate": 0.04,
+    "special": false,
+    "foreign": false,
+    "ex_date": "2024-03-05",
+    "record_date": "2024-03-06",
+    "payable_date": "2024-03-27",
+    "process_date": "2024-03-27"
+   },
+   {
+    "symbol": "NVDA",
+    "rate": 0.01,
+    "special": false,
+    "foreign": false,
+    "ex_date": "2024-06-11",
+    "record_date": "2024-06-11",
+    "payable_date": "2024-06-28",
+    "process_date": "2024-06-28"
+   }
+  ],
+  "spin_offs": [
+   {
+    "source_symbol": "GE",
+    "source_rate": 1,
+    "new_symbol": "GEHC",
+    "new_rate": 0.333333,
+    "ex_date": "2023-01-04",
+    "record_date": "2022-12-16",
+    "payable_date": "2023-01-03",
+    "process_date": "2023-01-04"
+   }
+  ]
+ },
+ "next_page_token": null
+}

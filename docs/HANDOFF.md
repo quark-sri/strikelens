@@ -1,6 +1,6 @@
 # Handoff — StrikeLens
 
-> **Date:** 2026-12-14 · **Branch:** `main` · **Repo:** https://github.com/quark-sri/strikelens (public)
+> **Date:** 2026-12-15 · **Branch:** `001-market-data-platform` (pushed; no pull request yet) · **Repo:** https://github.com/quark-sri/strikelens (public)
 > **Writing standard:** Simplified Technical English (STE)
 
 Use this document to start a new Claude Code session. Read it from top to bottom.
@@ -43,7 +43,7 @@ It has these parts:
 - A library of algo strategies, with a backtesting lab.
 - Risk management and paper trading for stocks.
 
-The project is in the **specification phase**. It has no application code yet.
+Spec 001 (market data platform) is implemented. See section 6 for its status. Specs 002 to 012 are not started.
 
 ---
 
@@ -109,6 +109,30 @@ The project is in the **specification phase**. It has no application code yet.
 ---
 
 ## 6. Next steps
+
+### Status of spec 001 (market data platform)
+
+- All phases of `specs/001-market-data-platform/tasks.md` are implemented test-first, one
+  commit for each user story: setup and foundation, US1 backfill and read API, US2 calendar,
+  US3 quality checks and quarantine, US4 daily refresh, US5 index membership, US6 status and
+  summary, US7 intraday bars, then the polish phase.
+- The test design (`test-cases.md`, `features/*.feature`) has 152 cases. Each automated case has
+  one test. The suite runs with no network.
+- Decisions and open questions: `specs/001-market-data-platform/decisions.md`. Open for the
+  owner:
+  - **T008**: record real vendor responses and the real membership files. Then TC-069 runs, and
+    the parsers and fixtures of Q40 are fixed.
+  - **TC-140, TC-141, TC-142**: manual checks with the real sources (quickstart.md Part B).
+  - **Constitution PATCH**: `docs/proposals/constitution-exact-decimal-prices.md`.
+- `/speckit-implement` uses two project subagents: `implementer` (Sonnet) and `reviewer`
+  (Opus). See `CLAUDE.md`.
+
+### Next step
+
+Open a pull request for `001-market-data-platform`. After the merge, start spec 002 with
+`/speckit-specify` (description in the list below).
+
+### Earlier notes
 
 **Agreed approach (recommended):** write one spec at a time. The owner reviews each spec and
 runs `/speckit-clarify` before the next spec starts.

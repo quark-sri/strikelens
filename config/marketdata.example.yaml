@@ -1,0 +1,173 @@
+# Market data configuration (contracts/config.md). Copy to config/marketdata.yaml and edit.
+# Secrets are not in this file: set them in .env (see .env.example).
+version: 1
+
+store:
+  path: data/marketdata.duckdb
+
+history:
+  daily_years: 10                 # FR-004
+  intraday_days: 90               # calendar days (FR-009, Q9)
+  intraday_intervals: [5m, 1h]    # 1h is built from 5m bars from the open (FR-009a, Q3)
+
+refresh:
+  recheck_sessions: 5             # sessions fetched again, counted back from the last stored session (FR-020a)
+
+universe:
+  indexes: [SP500, NDX, R1000]    # FR-001
+  etfs:                           # main sector and asset ETFs
+    # US equity broad market
+    - SPY
+    - QQQ
+    - IWM
+    - DIA
+    - MDY
+    - RSP
+    - VTI
+    - IWF
+    - IWD
+    - MTUM
+    - USMV
+    - QUAL
+    # US sectors (SPDR)
+    - XLB
+    - XLC
+    - XLE
+    - XLF
+    - XLI
+    - XLK
+    - XLP
+    - XLRE
+    - XLU
+    - XLV
+    - XLY
+    # Industries
+    - SMH
+    - XBI
+    - KRE
+    - XHB
+    - XOP
+    - ITB
+    - IYT
+    # Bonds
+    - TLT
+    - IEF
+    - SHY
+    - AGG
+    - LQD
+    - HYG
+    - TIP
+    - BIL
+    # Commodities and currency
+    - GLD
+    - SLV
+    - USO
+    - UNG
+    - DBC
+    - UUP
+    # Real estate and international
+    - VNQ
+    - EFA
+    - EEM
+    - VEA
+    - FXI
+    - EWJ
+  watchlist: []                   # up to watchlist_max symbols (D3)
+  watchlist_max: 50
+
+sources:
+  primary: alpaca                 # FR-021a
+  fallback: tiingo
+  alpaca:
+    base_url: https://data.alpaca.markets
+    feed: sip
+    min_delay_minutes: 15
+    rate_limit_per_minute: 180
+  tiingo:
+    base_url: https://api.tiingo.com
+    rate_limit_per_hour: 50
+    rate_limit_per_day: 1000
+
+membership:                       # sources are files or URLs that the owner sets (research R6)
+  SP500:
+    method: change_list
+    source: config/membership/sp500_changes.json
+    parser: sp500_changes
+    min_members: 500
+    max_members: 505
+  NDX:
+    method: change_list
+    source: config/membership/ndx_changes.json
+    parser: ndx_changes
+    min_members: 100
+    max_members: 103
+  R1000:
+    method: snapshots
+    source: config/membership/r1000_holdings.csv
+    parser: etf_holdings_csv
+    refresh_every_days: 7
+
+quality:
+  stale_price_sessions: 5         # user story 3 scenario 3
+  large_move_pct: 25              # FR-025a
+  large_move_confirm_tolerance_pct: 1.0
+  cross_check:
+    sample:                       # FR-021c: 50 liquid symbols
+      - AAPL
+      - MSFT
+      - NVDA
+      - AMZN
+      - GOOGL
+      - META
+      - BRK.B
+      - JPM
+      - V
+      - UNH
+      - XOM
+      - JNJ
+      - PG
+      - MA
+      - HD
+      - CVX
+      - MRK
+      - ABBV
+      - PEP
+      - KO
+      - COST
+      - AVGO
+      - WMT
+      - MCD
+      - BAC
+      - CSCO
+      - CRM
+      - ADBE
+      - TMO
+      - ACN
+      - LIN
+      - ABT
+      - DHR
+      - NFLX
+      - CMCSA
+      - VZ
+      - INTC
+      - TXN
+      - NKE
+      - PM
+      - ORCL
+      - WFC
+      - AMD
+      - QCOM
+      - HON
+      - IBM
+      - CAT
+      - GS
+      - SPY
+      - QQQ
+    tolerance_pct: 0.5
+
+http:
+  timeout_seconds: 30
+  max_retries: 4
+  backoff_seconds: 2
+
+extra_closures: []                # dates the calendar package does not know yet

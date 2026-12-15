@@ -1,0 +1,473 @@
+{
+  "$defs": {
+    "AlpacaConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "https://data.alpaca.markets",
+          "title": "Base Url",
+          "type": "string"
+        },
+        "feed": {
+          "default": "sip",
+          "enum": [
+            "sip",
+            "iex"
+          ],
+          "title": "Feed",
+          "type": "string"
+        },
+        "min_delay_minutes": {
+          "default": 15,
+          "minimum": 0,
+          "title": "Min Delay Minutes",
+          "type": "integer"
+        },
+        "rate_limit_per_minute": {
+          "default": 180,
+          "exclusiveMinimum": 0,
+          "title": "Rate Limit Per Minute",
+          "type": "integer"
+        }
+      },
+      "title": "AlpacaConfig",
+      "type": "object"
+    },
+    "CrossCheckConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "sample": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Sample",
+          "type": "array"
+        },
+        "tolerance_pct": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Tolerance Pct",
+          "type": "number"
+        }
+      },
+      "title": "CrossCheckConfig",
+      "type": "object"
+    },
+    "HistoryConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "daily_years": {
+          "default": 10,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Daily Years",
+          "type": "integer"
+        },
+        "intraday_days": {
+          "default": 90,
+          "minimum": 1,
+          "title": "Intraday Days",
+          "type": "integer"
+        },
+        "intraday_intervals": {
+          "default": [
+            "5m",
+            "1h"
+          ],
+          "items": {
+            "enum": [
+              "5m",
+              "1h"
+            ],
+            "type": "string"
+          },
+          "title": "Intraday Intervals",
+          "type": "array"
+        }
+      },
+      "title": "HistoryConfig",
+      "type": "object"
+    },
+    "HttpConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "backoff_seconds": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Backoff Seconds",
+          "type": "number"
+        },
+        "max_retries": {
+          "default": 4,
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "Timeout Seconds",
+          "type": "number"
+        }
+      },
+      "title": "HttpConfig",
+      "type": "object"
+    },
+    "MembershipSourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_members": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Members"
+        },
+        "method": {
+          "enum": [
+            "change_list",
+            "snapshots"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "min_members": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Members"
+        },
+        "parser": {
+          "enum": [
+            "sp500_changes",
+            "ndx_changes",
+            "etf_holdings_csv"
+          ],
+          "title": "Parser",
+          "type": "string"
+        },
+        "refresh_every_days": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Refresh Every Days"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "source",
+        "parser"
+      ],
+      "title": "MembershipSourceConfig",
+      "type": "object"
+    },
+    "QualityConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cross_check": {
+          "$ref": "#/$defs/CrossCheckConfig",
+          "default": {
+            "sample": [],
+            "tolerance_pct": 0.5
+          }
+        },
+        "large_move_confirm_tolerance_pct": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Large Move Confirm Tolerance Pct",
+          "type": "number"
+        },
+        "large_move_pct": {
+          "default": 25,
+          "exclusiveMinimum": 0,
+          "title": "Large Move Pct",
+          "type": "number"
+        },
+        "stale_price_sessions": {
+          "default": 5,
+          "minimum": 2,
+          "title": "Stale Price Sessions",
+          "type": "integer"
+        }
+      },
+      "title": "QualityConfig",
+      "type": "object"
+    },
+    "RefreshConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "recheck_sessions": {
+          "default": 5,
+          "minimum": 0,
+          "title": "Recheck Sessions",
+          "type": "integer"
+        }
+      },
+      "title": "RefreshConfig",
+      "type": "object"
+    },
+    "SourcesConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "alpaca": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlpacaConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fallback": {
+          "default": "tiingo",
+          "enum": [
+            "alpaca",
+            "tiingo"
+          ],
+          "title": "Fallback",
+          "type": "string"
+        },
+        "primary": {
+          "default": "alpaca",
+          "enum": [
+            "alpaca",
+            "tiingo"
+          ],
+          "title": "Primary",
+          "type": "string"
+        },
+        "tiingo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TiingoConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SourcesConfig",
+      "type": "object"
+    },
+    "StoreConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "default": "data/marketdata.duckdb",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "title": "StoreConfig",
+      "type": "object"
+    },
+    "TiingoConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "https://api.tiingo.com",
+          "title": "Base Url",
+          "type": "string"
+        },
+        "rate_limit_per_day": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Rate Limit Per Day",
+          "type": "integer"
+        },
+        "rate_limit_per_hour": {
+          "default": 50,
+          "exclusiveMinimum": 0,
+          "title": "Rate Limit Per Hour",
+          "type": "integer"
+        }
+      },
+      "title": "TiingoConfig",
+      "type": "object"
+    },
+    "UniverseConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "etfs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Etfs",
+          "type": "array"
+        },
+        "indexes": {
+          "default": [
+            "SP500",
+            "NDX",
+            "R1000"
+          ],
+          "items": {
+            "enum": [
+              "SP500",
+              "NDX",
+              "R1000"
+            ],
+            "type": "string"
+          },
+          "title": "Indexes",
+          "type": "array"
+        },
+        "watchlist": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Watchlist",
+          "type": "array"
+        },
+        "watchlist_max": {
+          "default": 50,
+          "minimum": 0,
+          "title": "Watchlist Max",
+          "type": "integer"
+        }
+      },
+      "title": "UniverseConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "extra_closures": {
+      "default": [],
+      "items": {
+        "format": "date",
+        "type": "string"
+      },
+      "title": "Extra Closures",
+      "type": "array"
+    },
+    "history": {
+      "$ref": "#/$defs/HistoryConfig",
+      "default": {
+        "daily_years": 10,
+        "intraday_days": 90,
+        "intraday_intervals": [
+          "5m",
+          "1h"
+        ]
+      }
+    },
+    "http": {
+      "$ref": "#/$defs/HttpConfig",
+      "default": {
+        "backoff_seconds": 2.0,
+        "max_retries": 4,
+        "timeout_seconds": 30.0
+      }
+    },
+    "membership": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MembershipSourceConfig"
+      },
+      "default": {},
+      "propertyNames": {
+        "enum": [
+          "SP500",
+          "NDX",
+          "R1000"
+        ]
+      },
+      "title": "Membership",
+      "type": "object"
+    },
+    "quality": {
+      "$ref": "#/$defs/QualityConfig",
+      "default": {
+        "cross_check": {
+          "sample": [],
+          "tolerance_pct": 0.5
+        },
+        "large_move_confirm_tolerance_pct": 1.0,
+        "large_move_pct": 25.0,
+        "stale_price_sessions": 5
+      }
+    },
+    "refresh": {
+      "$ref": "#/$defs/RefreshConfig",
+      "default": {
+        "recheck_sessions": 5
+      }
+    },
+    "sources": {
+      "$ref": "#/$defs/SourcesConfig",
+      "default": {
+        "alpaca": {
+          "base_url": "https://data.alpaca.markets",
+          "feed": "sip",
+          "min_delay_minutes": 15,
+          "rate_limit_per_minute": 180
+        },
+        "fallback": "tiingo",
+        "primary": "alpaca",
+        "tiingo": {
+          "base_url": "https://api.tiingo.com",
+          "rate_limit_per_day": 1000,
+          "rate_limit_per_hour": 50
+        }
+      }
+    },
+    "store": {
+      "$ref": "#/$defs/StoreConfig",
+      "default": {
+        "path": "data/marketdata.duckdb"
+      }
+    },
+    "universe": {
+      "$ref": "#/$defs/UniverseConfig",
+      "default": {
+        "etfs": [],
+        "indexes": [
+          "SP500",
+          "NDX",
+          "R1000"
+        ],
+        "watchlist": [],
+        "watchlist_max": 50
+      }
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "title": "MarketDataConfig",
+  "type": "object"
+}
