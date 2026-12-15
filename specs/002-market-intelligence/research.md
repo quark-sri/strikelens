@@ -175,7 +175,9 @@ R7 to R10, with one new owner decision (O-3, put/call source).
   asleep or off → at the next check, the missed after-close job runs, then the brief is written
   "late" (FR-055, FR-045). A manual job holds the intel lock at brief time → the brief job
   waits by the wait rule, then writes a "stale" brief (FR-059); the brief table write waits for
-  the lock with short retries. Crash → the owner runs the loop as a launchd agent with
+  the lock with short retries. The history build releases the lock between batches of 5 s or
+  less (decisions Q8). Each step runs through the step-runner port with a cancel token, and
+  waits use the Sleeper port (decisions Q18, Q19). Crash → the owner runs the loop as a launchd agent with
   `KeepAlive` (quickstart).
 - **Rationale**: Two jobs only. Tests drive 20 sessions with a frozen clock (SC-001).
 - **Alternatives**: APScheduler (a new dependency and a job store); cron only (no calendar).

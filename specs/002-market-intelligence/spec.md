@@ -105,6 +105,13 @@ ratio). It makes a daily market brief before the market opens."
 - **Catch-up**: the daily analysis first makes each missing snapshot of the configuration
   version, in date order, up to the data date.
 
+### Session 2026-12-15 (test review proposals)
+
+- Q: Which rules must close the gaps that the test review found? → A: The owner accepted
+  proposals Q1 to Q19 of decisions.md. They are applied in FR-003, FR-010a, FR-011, FR-017,
+  FR-021, FR-021a, FR-023, FR-027, FR-033, FR-036, FR-038, FR-039a, FR-049a, FR-055, FR-059,
+  SC-006, US5-AS4, US6, the edge cases, Key Entities and "Default limits".
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Classify the market regime each day (Priority: P1)
@@ -290,8 +297,8 @@ before its release date, and that the revision does not change the earlier answe
 3. **Given** a revised value, **When** the macro refresh gets it, **Then** the system keeps the
    first value and the revised value, and an "as of" request gives the value that was public at
    that time.
-4. **Given** a 10-year yield lower than the 2-year yield on the data date, **When** the macro
-   view runs, **Then** the system flags the 10-year minus 2-year spread as "inverted" and shows
+4. **Given** a 10-year yield lower than the 2-year yield for the configured confirmation
+   sessions (default 5), **When** the macro view runs, **Then** the system flags the 10-year minus 2-year spread as "inverted" and shows
    the number of sessions since the inversion started.
 5. **Given** the configured Fed meeting dates, **When** the owner asks for the macro calendar,
    **Then** the system shows the next Fed meeting and the next release of each configured
@@ -310,8 +317,9 @@ before its release date, and that the revision does not change the earlier answe
 ### User Story 6 - Follow cross-asset signals and the risk posture (Priority: P2)
 
 The system follows the US dollar, Treasury bonds, gold and crude oil. For each asset it gives
-the trend state and the change over the configured periods. It combines the regime, the
-breadth, the cross-asset signals and the credit-stress ratio into one risk posture: risk-on,
+the trend state and the change over the configured periods. It combines the configured votes (by
+default the regime, the breadth, the credit-stress ratio and the VIX term structure) into one
+risk posture: risk-on,
 neutral or risk-off. The result shows each input and its vote.
 
 **Why this priority**: The vision asks "Is the market risk-on or risk-off?" (ROADMAP section
@@ -426,7 +434,9 @@ with the same inputs, and that no answer uses data after its data date.
 - A Fed meeting is added after a brief was written (an unscheduled meeting). The written brief
   does not change. The next brief lists the meeting.
 - The VIX index for one period is missing on the data date. The term structure uses the
-  periods that are available and names the missing one.
+  periods that are available and names the missing one. When the 3-month VIX is missing, it
+  compares the 30-day VIX with the 6-month VIX. When both are missing, the term structure is
+  "not available" and its posture input is missing.
 - The brief job runs late (after the session open). The system still writes the brief, marks
   it "late" and records the time.
 - The owner runs the daily analysis two times for the same data date. The second run gives the
@@ -453,7 +463,7 @@ feature.
   and industry lists, the cross-asset symbols, the macro series, the look-back periods, all
   limits and all weights from configuration, not from code.
 - **FR-003** (ubiquitous): The system shall use, for each data date, only data that was
-  available at the close of that session (point in time).
+  available before the open of the next session (point in time; the snapshot's usable_from).
 - **FR-004** (event-driven): When the daily analysis runs, the system shall record a run ID,
   the configuration version, the data date, the start time, the end time and the result.
 - **FR-005** (ubiquitous): Each result shall show the inputs and the values that made it.
@@ -485,10 +495,12 @@ feature.
   the configured number of confirmation sessions, the system shall keep the previous state and
   show the new state as "pending".
 - **FR-010a** (ubiquitous): The system shall get the confirmed regime of a data date by applying
-  the confirmation rule to the benchmark series from the end of the warm-up period. A stale
-  session shall not change the count of a pending state.
+  the confirmation rule to the benchmark series from the end of the warm-up period. The first
+  raw state after the warm-up is confirmed at once, with no pending state and no regime change.
+  A stale session shall not change the count of a pending state.
 - **FR-011** (event-driven): When the regime changes, the system shall record the old regime,
-  the new regime, the data date and the reasons.
+  the new regime, the data date and the reasons. A trend change and a volatility change on the
+  same session give one record.
 - **FR-012** (unwanted behavior): If the benchmark bar for the data date is stale, missing or in
   quarantine, then the system shall keep the last regime and mark it "stale" with its data
   date.
@@ -510,7 +522,7 @@ feature.
   50- and 200-session moving averages. A member with too little history for one average shall
   be left out of that measure only, and the system shall show the count left out.
 - **FR-017** (ubiquitous): The system shall count new highs and new lows over the configured
-  window (default 252 sessions). A member with less history than the window shall be left out,
+  window (default 252 sessions). A member with fewer previous closes than the window shall be left out,
   and the system shall show the count left out.
 - **FR-018** (unwanted behavior): If the share of members with a clean bar on the data date is
   below the configured coverage limit (default 95%), then the system shall mark the breadth
@@ -525,15 +537,19 @@ feature.
   each configured sector and industry against the benchmark over each configured look-back
   period.
 - **FR-021** (ubiquitous): The system shall rank the sectors, and separately the industries, by
-  their RS score.
+  their RS score. When two scores are equal, the lower ticker in alphabetical order gets the
+  better rank.
 - **FR-021a** (ubiquitous): The system shall calculate the RS momentum of each sector and
-  industry.
+  industry from the stored RS score of the momentum period before, as it was (the latest
+  revision known at the analysis time). With no stored score, the momentum and the quadrant
+  are not given.
 - **FR-022** (ubiquitous): The system shall give each sector and industry its rank change over
   the configured period (default 5 sessions) and its rotation quadrant by the rule in Terms. A
   value on a boundary (RS score 1, RS momentum 0) counts as strong or as getting stronger.
 - **FR-023** (unwanted behavior): If a symbol has less history than a look-back period, then
   the system shall leave out that period for that symbol, use the weights of the other periods
-  in proportion, and name the periods it left out.
+  in proportion, and name the periods it left out. A symbol with fewer than 22 sessions has no
+  RS score and no rank.
 - **FR-024** (ubiquitous): The system shall use a configured list of industry ETFs as the
   industry groups. Each industry ETF shall be in the spec 001 universe.
 
@@ -548,7 +564,9 @@ feature.
 - **FR-026** (event-driven): When a publisher revises a past value, the system shall keep the
   first value and the revised value with the time of each.
 - **FR-027** (event-driven): When a feature asks for a macro value as of a time, the system
-  shall give the value that was public at that time.
+  shall give the value that was public at that time. A value is public from its release date
+  plus the configured release time of its series (Eastern time); a series with no release time
+  is public from 00:00 ET of its release date.
 - **FR-027a** (unwanted behavior): If a macro series has no vintages for a past date, then the
   system shall mark the snapshot of that date "macro not point in time" and shall leave the
   macro inputs out of the risk posture for that date.
@@ -583,8 +601,9 @@ feature.
   credit-stress ratio of the configured high-yield bond ETF and Treasury ETF, with its trend
   state and its change over each configured period.
 - **FR-033** (event-driven): When the daily analysis runs, the system shall give a risk posture
-  (risk-on, neutral or risk-off) from the configured votes of the regime, the breadth, the
-  cross-asset signals and the credit-stress ratio.
+  (risk-on, neutral or risk-off) from the configured votes. By default these are the regime,
+  the breadth, the credit-stress ratio and the VIX term structure. The configuration can add
+  dollar, bond, gold and oil votes.
 - **FR-034** (ubiquitous): The risk posture shall show each input, its value and its vote.
 - **FR-035** (unwanted behavior): If fewer inputs than the configured minimum are available,
   then the system shall give the posture "not available" and name the missing inputs.
@@ -597,7 +616,9 @@ feature.
 
 - **FR-036** (event-driven): When the daily analysis runs, the system shall give the VIX term
   structure (contango or backwardation), the ratio of the 30-day VIX to the 3-month VIX, and the
-  VIX percentile over the configured window.
+  VIX percentile over the configured window. An equal 30-day and 3-month VIX is contango. When
+  the 3-month VIX is missing, the system shall use the 6-month VIX; when both are missing, the
+  term structure is "not available".
 - **FR-037** (event-driven): When the daily analysis runs, the system shall give the equity
   put/call ratio, its configured moving average and its percentile over the configured window.
 - **FR-037a** (unwanted behavior): If a sentiment series has less history than the configured
@@ -605,7 +626,7 @@ feature.
   no flag, and add the notice "short history".
 - **FR-037b** (unwanted behavior): If sentiment data is missing for a past date, then the
   history build shall leave the sentiment results of that date empty and continue.
-- **FR-038** (unwanted behavior): If a sentiment value is above the configured high percentile
+- **FR-038** (unwanted behavior): If a sentiment value (the VIX or the put/call ratio) is above the configured high percentile
   or below the configured low percentile, then the system shall flag it "extreme fear" or
   "extreme greed".
 
@@ -614,8 +635,10 @@ feature.
 - **FR-039** (event-driven): When the configured brief time arrives on a session day, the system
   shall write the market brief for the last complete session.
 - **FR-039a** (unwanted behavior): If no market snapshot exists for the last complete session
-  at the brief time, then the system shall start the daily analysis and wait for it up to the
-  configured time (default 30 minutes).
+  at the brief time, then the system shall start the daily analysis as its own step, with its
+  own time-out, and wait for its snapshot up to the configured time after the brief time
+  (default 30 minutes). The wait is not part of the brief step time-out. When the analysis
+  ends after the wait, the next brief run gives a new brief version (FR-046a).
 - **FR-039b** (unwanted behavior): If the snapshot still does not exist after the wait, then the
   system shall write the brief from the last snapshot, mark the brief "stale" and name the
   missing data date.
@@ -654,8 +677,9 @@ feature.
   same rules as the daily run. It shall use, for each member on each date, the prices of the
   company that was the member on that date.
 - **FR-049a** (event-driven): When the history build finds, for a session, an input that
-  arrived or changed after that session (a late bar, a later quarantine decision or a split
-  that became known later), it shall add a notice with the count of each kind.
+  arrived or changed after the open of the next session (a late bar, a later quarantine
+  decision or a split that became known later), it shall add a notice with the count of each
+  kind.
 - **FR-050** (event-driven): When the owner rebuilds the history with a new configuration
   version, the system shall keep the old history with its configuration version.
 - **FR-050a** (event-driven): When the daily analysis runs with a configuration version that
@@ -673,7 +697,7 @@ feature.
 - **FR-054** (ubiquitous): The schedule shall get the session days and the open times from the
   spec 001 calendar.
 - **FR-055** (event-driven): When the schedule starts or checks the clock (default each 60
-  seconds), it shall run each job that is due or that it missed on the current day, in order:
+  seconds), it shall run each job that is due or that it missed since the last completed job, in order:
   the after-close job first, then the brief job.
 - **FR-056** (unwanted behavior): If the spec 001 refresh fails or is locked, then the schedule
   shall still run the daily analysis, and the results shall carry the spec 001 stale notices.
@@ -683,7 +707,9 @@ feature.
 - **FR-058** (unwanted behavior): If a job step does not end within its configured time-out,
   then the system shall stop the step, record the time-out and continue with the next step.
 - **FR-059** (unwanted behavior): If another job holds the store at the brief time, then the
-  brief job shall use the wait rule (FR-039a) and then write a "stale" brief.
+  brief job shall use the wait rule (FR-039a) and the busy retries, and then write a "stale"
+  brief. A long manual job (the history build) shall write in batches and release the store
+  between batches, with a hold of 5 seconds or less each.
 - **FR-060** (ubiquitous): Each job shall open the stores only for the time of one step, so that
   the spec 001 refresh, the analysis and other readers do not block each other.
 
@@ -697,7 +723,8 @@ The configuration can change each value. Test cases use these defaults.
 | Downtrend | close below the 200-session average, 50-session average below the 200-session average, and the 200-session average lower than 20 sessions before |
 | Sideways | all other cases |
 | Realized volatility | 20 sessions, annualized |
-| Volatility percentile window | 756 sessions |
+| Volatility percentile window | 756 sessions, for realized volatility and for the VIX in the regime rule; with fewer values, the percentile uses the values it has and adds the notice "short history" |
+| Warm-up period | 252 sessions (the longest average, RS and high-low window) |
 | Volatility state | low below the 25th percentile; high above the 75th percentile; normal from the 25th to the 75th, limits included |
 | VIX rule (FR-009a) | the volatility state is the higher of the realized-volatility state and the VIX state (same percentile limits) |
 | Confirmation sessions (FR-010) | 3 |
@@ -727,7 +754,7 @@ The configuration can change each value. Test cases use these defaults.
   revision. It has the run ID, the data date, the revision, the input fingerprint, the time it
   was made, the regime, the breadth results, the rotation ranks, the cross-asset results, the
   sentiment results, the risk posture and the notices.
-- **Regime**: the trend state, the volatility state, the start date, the pending trend state
+- **Regime**: the trend state, the volatility state, the start date (the confirmation date), the pending trend state
   and the pending volatility state, each with its session count, and the reasons.
 - **Regime Change**: the old regime, the new regime, the data date and the reasons.
 - **Breadth Result**: one index on one data date. It has the counts, the advance-decline line
@@ -764,7 +791,7 @@ The configuration can change each value. Test cases use these defaults.
   regime and the breadth that the history build gives are the same as the daily run gives
   (100%). Each session with a later input has the notice of FR-049a (100%).
 - **SC-006**: A look-ahead test finds 0 cases where a result uses a price or a macro value that
-  was not available at its data date.
+  was not available before the open of the session after its data date.
 - **SC-007**: With the confirmation rule on, fewer than 10% of the regime changes in the
   10-year history reverse within 5 sessions. The owner can change this limit.
 - **SC-008**: The daily analysis for the full universe is complete within 10 minutes after the

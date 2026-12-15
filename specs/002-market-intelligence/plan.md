@@ -196,6 +196,19 @@ same.
    each 60 seconds, runs the after-close chain (spec 001 refresh → source refresh → analysis)
    and the brief job, with a time-out on each step (FR-058). A failed step gives notices and the
    chain continues (FR-056, FR-057). Tests drive 20 sessions with a frozen clock (SC-001).
+   Two ports make time testable (decisions Q18): a **step runner** (runs a step with a
+   time-out and a cancel token; the store-open helpers raise `StepCancelled` after the
+   time-out) and a **Sleeper** (the real one sleeps; the fake one moves the `FakeClock`). The
+   loop has a stop condition (`until` or `max_checks`). The CLI app context (the
+   `cli/context.py` hook) holds the clock, the Sleeper, the step runner and the stop condition
+   for each `intel` command, `brief write` included, so tests can inject them. The brief job (decisions
+   Q19) starts a missing analysis as its own background step with its own time-out, checks for
+   the snapshot through the Sleeper up to brief time + 30 minutes, then writes the brief with
+   the busy retries. Wait rules: the job checks each `schedule.check_seconds` from the brief
+   time, plus a last check at the deadline (a snapshot that exists at the deadline is used). A
+   check that gets `StoreBusyError` counts as "no snapshot yet" and does not retry. After the
+   wait, the job reads, renders and writes in one store session with the busy retries. The history build writes in batches and holds the intel store for 5
+   seconds or less each (decisions Q8).
 
 ## Complexity Tracking
 

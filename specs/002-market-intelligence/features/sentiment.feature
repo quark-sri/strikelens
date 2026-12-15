@@ -24,12 +24,13 @@ Feature: Sentiment
     Given the VIX values 9D <v9d>, 30D 20, 3M <v3m> and 6M <v6m>
     When the sentiment view runs
     Then the term structure is "<state>" with the ratio <ratio> and the missing indexes "<missing>"
+    And the posture input "VIX term structure" is <posture_input>
 
     Examples:
-      | v9d     | v3m     | v6m     | state         | ratio    | missing    |
-      | missing | 22      | 24      | contango      | 0.909091 | VIX9D      |
-      | 18      | missing | 25      | contango      | 0.800000 | VIX3M      |
-      | 18      | missing | missing | not_available | none     | VIX3M,VIX6M |
+      | v9d     | v3m     | v6m     | state         | ratio    | missing    | posture_input      |
+      | missing | 22      | 24      | contango      | 0.909091 | VIX9D      | a vote of +1       |
+      | 18      | missing | 25      | contango      | 0.800000 | VIX3M      | a vote of +1       |
+      | 18      | missing | missing | not_available | none     | VIX3M,VIX6M | missing and named |
 
   @TC-052 @unit @FR-037 @FR-038 @US7-AS2 @US7-AS3
   Scenario Outline: Extreme put/call values are flagged by percentile

@@ -1,16 +1,18 @@
 # Test Case Review: Market intelligence (spec 002)
 
-**Date**: 2026-12-15 · **Rounds**: 3 · **Verdict**: ESCALATE
+**Date**: 2026-12-15 · **Rounds**: 4 · **Verdict**: ACCEPT
 **Reviewers**: testcase-reviewer, domain-oracle-reviewer, test-automation-architect (independent subagents, fresh in each round)
 
-The verdict is ESCALATE for two reasons:
+Rounds 1 to 3 ended with ESCALATE, because proposals Q4 to Q19 waited for the owner. The
+owner accepted Q1 to Q19 on 2026-12-15. They are applied to spec.md, plan.md, research.md,
+data-model.md and contracts/.
 
-1. The fixes after round 3 (the last round) were not reviewed again.
-2. Proposals Q4 to Q19 in [decisions.md](./decisions.md) wait for the owner. Q19 (the brief wait) changes FR-039a, and TC-087 and TC-136 depend on it.
-
-When the owner accepts the proposals (or changes them) through `/speckit-clarify` or a spec
-and plan edit, the scenarios tagged with that proposal are final. A short round 4 on TC-087,
-TC-135, TC-136 and TC-170 is then enough to change the verdict to ACCEPT.
+Round 4 was a short round with two reviewers, domain-oracle-reviewer and
+test-automation-architect. It checked the open cases (TC-087, TC-091, TC-135, TC-136, TC-137,
+TC-139, TC-170) and each `@proposal` scenario against the applied rules. It found no wrong
+expected value and no conflict. Its one major finding (R4-M1) was a missing wait rule. Both
+reviewers proposed the same rule text, and that text is now in plan.md Key Design Point 7 and
+in decisions Q19.
 
 ## Summary
 
@@ -19,7 +21,7 @@ Duplicates are merged. One finding that two or three reviewers found counts once
 | Severity | Found | Fixed | Open |
 |----------|-------|-------|------|
 | blocker | 3 | 3 | 0 |
-| major | 38 | 37 | 1 (R3-M2, needs Q19) |
+| major | 39 | 39 | 0 |
 | minor | about 70 | most | the rest are listed below |
 
 ## Final test pyramid
@@ -88,9 +90,19 @@ Duplicates are merged. One finding that two or three reviewers found counts once
 
 | ID | Reviewer | Severity | Test case | Finding | Fix | Status |
 |----|----------|----------|-----------|---------|-----|--------|
-| R3-M1 | all three | major | TC-136 | 12:30:00Z falls inside a held window. The busy retries give 12:30:07Z. | Expect 12:30:07Z after 3 retries. Q18 defines half-open windows. Q19 defines an absolute deadline and written_at = store-write time. | fixed, not re-reviewed |
-| R3-M2 | oracle DO-1, arch TA-1 | major | TC-087, TC-136 | The time-out of the analysis that the brief starts is not defined. FR-039a ("wait") and FR-058 (60 min) do not agree. | Q19 proposal: the analysis runs in the background with its own time-out; the brief polls to the deadline; version 2 follows. Cases tagged @proposal-Q19. | open: owner decides Q19 |
-| R3-M3 | arch TA-3 | major | TC-170 | A Python thread cannot be stopped, so a timed-out step can open the store later. | Q18: cancel token, StepCancelled in the store-open helpers. TC-170 extended. | fixed, not re-reviewed |
+| R3-M1 | all three | major | TC-136 | 12:30:00Z falls inside a held window. The busy retries give 12:30:07Z. | Expect 12:30:07Z after 3 retries. Q18 defines half-open windows. Q19 defines an absolute deadline and written_at = store-write time. | fixed (checked in round 4) |
+| R3-M2 | oracle DO-1, arch TA-1 | major | TC-087, TC-136 | The time-out of the analysis that the brief starts is not defined. FR-039a ("wait") and FR-058 (60 min) do not agree. | Q19 (accepted): the analysis runs in the background with its own time-out; the brief checks to the deadline; version 2 follows. FR-039a changed. | fixed |
+| R3-M3 | arch TA-3 | major | TC-170 | A Python thread cannot be stopped, so a timed-out step can open the store later. | Q18: cancel token, StepCancelled in the store-open helpers. TC-170 extended. | fixed (checked in round 4) |
+
+### Round 4 (0 blockers, 1 major)
+
+| ID | Reviewer | Severity | Test case | Finding | Fix | Status |
+|----|----------|----------|-----------|---------|-----|--------|
+| R4-M1 | oracle DO-1, arch TA-1 | major | TC-136, TC-087 | The busy-check rule, the check interval and the deadline check of the brief wait were not stated. The retry count of TC-136 and the row-29 time of TC-087 depended on them. | plan KDP 7 and Q19: check each `check_seconds` from the brief time plus a last check at the deadline (included); a busy check counts as "no snapshot yet" with no retry; read, render and write in one store session with the busy retries. TC-136 counts the retries of the stale-brief write. | fixed |
+| R4-m1 | arch TA-2 | minor | TC-091 | The plan injected the seams only at the schedule entry point. | The CLI app context holds them for each `intel` command. | fixed |
+| R4-m2 | arch TA-3 | minor | TC-137, fake runner | One global fake mode. TC-137 did not name the real store. | A map from step name to script, pass-through by default. TC-137 Given names the real spec 001 store. | fixed |
+| R4-m3 | oracle DO-3 | minor | TC-136 | The busy-retry convention said [0]. | Exception for TC-136. | fixed |
+| R4-m4 | oracle DO-4 | minor | TC-051 | The posture effect of a "not_available" term structure had no check. | posture_input column. | fixed |
 
 Round 3 minor fixes: TC-001 (downtrend row with sma50 = sma200), TC-020 (left-out total 2),
 TC-038 (closes instead of an RS value), TC-053 (only value at 1.5), TC-057 (tolerance), TC-087
@@ -113,29 +125,18 @@ The cases not in this table score 4 on T1 to T7.
 
 ## Spec issues
 
-These issues change spec.md, plan.md or contracts. The review does not change those files (constitution I).
-
-- **Proposals Q4 to Q19** in [decisions.md](./decisions.md). Each row names the files that it changes.
-- **Contracts gaps found in the review:**
-  - The cboe_vix.py row in contracts/source-ports.md has no error rule. TC-152 expects SourceError.
-  - contracts/brief.md needs the Q17 rounding and line-count rules.
-  - plan.md Key Design Point 7 needs the Q18 ports and the Q19 wait rule.
-- **FR-055 text:** it says "missed on the current day". US3-AS8, R11 and TC-131 run a missed job of the day before. Proposed text: "missed since the last completed job".
-- **data-model regime_change:** one record or two when the trend and the volatility change on the same session. TC-017 expects one.
+All spec issues of rounds 1 to 4 are closed by the owner decisions Q1 to Q19, FR-055 ("missed
+since the last completed job") and FR-011 (one record for a same-session change).
 
 ## Open findings for the owner
 
-1. Decide Q19. It sets the meaning of the brief wait. TC-087 and TC-136 depend on it.
-2. Decide Q4 to Q18, or change them.
-3. Apply the accepted proposals through `/speckit-clarify` or a spec and plan edit. Then run test-cases.md again after plan.md, so that `/speckit-qe-gate` sees test-cases.md as newer.
-4. Run a short round 4 on TC-087, TC-135, TC-136 and TC-170. Then set the verdict to ACCEPT.
-5. Remaining minor findings, for `/speckit-implement`:
-   - TC-125: hold the writer in a subprocess, or name the DuckDB error that maps to StoreBusyError.
-   - TC-086: name how the calendar gets the unplanned closure.
-   - TC-134: put/call values exist for the data date.
-   - TC-014: 282 sessions of spec 001 history.
-   - TC-054: run result and the 2019-10-04 put/call value.
-   - TC-044: totals 0 and −3.
-   - TC-135: a 10-minute boundary row.
-   - TC-045: name the missing inputs.
-   - A put/call file error row.
+None. These minor findings go to `/speckit-implement`, when it writes the step definitions:
+- TC-125: hold the writer in a subprocess, or name the DuckDB error that maps to StoreBusyError.
+- TC-086: name how the calendar gets the unplanned closure.
+- TC-134: state that put/call values exist for the data date.
+- TC-014: use 282 sessions of spec 001 history.
+- TC-054: check the run result and the 2019-10-04 put/call value.
+- TC-044: add totals 0 and −3.
+- TC-135: add a 10-minute boundary row.
+- TC-045: name the missing inputs.
+- Add a put/call file error row.

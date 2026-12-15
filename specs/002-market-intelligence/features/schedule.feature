@@ -79,12 +79,12 @@ Feature: Automatic schedule
     And a fake store-lock holder holds the intel store for 5 seconds in each 10 seconds from the brief time of "2026-03-10", like a manual history build
     And the snapshot of "2026-03-06" exists, no snapshot of "2026-03-09" exists, and the scripted analysis step that the brief job starts has a duration of 60 minutes
     When the brief job runs
-    Then the brief of "2026-03-10" is written at "2026-03-10T12:30:07Z" after 3 StoreBusyError retries, with stale true, late false and the line "Missing data date: 2026-03-09"
+    Then the brief of "2026-03-10" is written at "2026-03-10T12:30:07Z" after 3 StoreBusyError retries of the stale-brief write, with stale true, late false and the line "Missing data date: 2026-03-09"
 
   @TC-137 @integration @FR-060 @research-R15
   Scenario: Two schedule days run in one process
     # Fails when a reader kept open from day 1 blocks the spec 001 writer on day 2 (SA-1).
-    Given one schedule process
+    Given one schedule process with a real spec 001 store from the store builder, read through open_reader
     When the after-close jobs of "2026-03-09" and "2026-03-10" run
     Then the spec 001 refresh opens the store as a writer on both days
     And between the steps, the test opens the spec 001 file and the intel file as a writer, and both opens succeed

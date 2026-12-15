@@ -1,7 +1,7 @@
 # Test Cases: Market Intelligence
 
 **Feature**: `specs/002-market-intelligence` · **Date**: 2026-12-15 · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md)
-**Method**: qestack test-case-designer · **Status**: Reviewed — ESCALATE (see [test-case-review.md](./test-case-review.md))
+**Method**: qestack test-case-designer · **Status**: Reviewed — ACCEPT (see [test-case-review.md](./test-case-review.md))
 
 This file is the index. The cases are Gherkin scenarios in [features/](./features/). Open
 proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
@@ -33,7 +33,7 @@ proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
 - Time in loops: the schedule loop, the brief wait and the busy retries use the Sleeper port, and
   each step runs through the step-runner port (proposal Q18). In tests the fakes move the
   `FakeClock`; no test sleeps in real time except TC-170 (0.1 s). The loop has a stop condition.
-  Busy cases set `busy_retry_seconds` to `[0]`.
+  Busy cases set `busy_retry_seconds` to `[0]`, except TC-136, which uses `[1, 2, 4, 8]`.
 - Fakes: `tests/marketintel/fakes.py` holds the fake sources (typed against
   `marketintel/ports.py`) and the fake spec 001 reader (typed against the read API). CI runs
   `mypy --strict` on it. TC-152 and TC-154 prove that the fakes act like the real adapters and
@@ -195,6 +195,6 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
 
 ## Open questions
 
-Proposals Q1 to Q19 are in [decisions.md](./decisions.md). The tagged scenarios use the
-proposal until the owner decides. Q4 to Q16 change spec.md, Q7 and Q17 change contracts, and
-Q18 and Q19 change plan.md (Q19 also changes FR-039a). They go through `/speckit-clarify` or a spec and plan edit (constitution I).
+Proposals Q1 to Q19 in [decisions.md](./decisions.md) are accepted (owner, 2026-12-15) and
+applied to spec.md, plan.md, research.md, data-model.md and contracts/. The `@proposal-Qn` tags
+stay as trace links to the decision.

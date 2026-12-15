@@ -39,7 +39,11 @@ A section with no result shows one line: `Not available: <reason>` (FR-042).
 
 ## Limits
 
-- 800 words or fewer in the whole brief. 10 lines or fewer in each section (FR-040).
+- 800 words or fewer in the whole brief. 10 lines or fewer in each section (FR-040). A section
+  heading is not one of the 10 lines.
+- Rounding: percents 1 decimal; RS scores and ratios 2 decimals; yields 2 decimals with `%`;
+  index values and prices 2 decimals; counts as integers. Mode: round half up
+  (`ROUND_HALF_UP`) after the conversion `Decimal(repr(x))` of a float.
 - The renderer cuts a list (for example events) to stay inside the line limit and adds
   `(+N more)`.
 

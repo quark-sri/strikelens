@@ -47,7 +47,9 @@ Prints the regime and its reasons, or the list of regime changes in a range.
 
 ### `strikelens intel macro calendar [--days N]`
 
-Prints the next Fed meeting and the next releases (default: next 5 sessions).
+Prints the next Fed meeting and the next release of each configured series, in ET, or "time
+not known" (US5-AS5). There is no window by default. `--days N` adds the list of all events in
+the next N sessions.
 
 ### `strikelens intel history build [--from DATE] [--rebuild]`
 

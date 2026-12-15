@@ -55,7 +55,7 @@ below have the key (`data_date`, `config_version`, `revision`) plus their own ke
 | trend_pending_count | INTEGER | sessions of the pending state |
 | vol_state | VARCHAR | `low`, `normal`, `high` (confirmed) |
 | vol_pending, vol_pending_count | | as above |
-| regime_start | DATE | first data date of the confirmed regime |
+| regime_start | DATE | confirmation date of the confirmed regime (the session where it became confirmed) |
 | stale | BOOLEAN | FR-012: last regime kept |
 | inputs | JSON | close, sma50, sma200, slope200, rv20, rv_pct, vix, vix_pct |
 | reasons | JSON | |
@@ -66,7 +66,8 @@ benchmark series, not a read of the previous row (FR-010a, research R4).
 
 ### regime_change
 
-`data_date`, `config_version`, `old_regime`, `new_regime`, `reasons`. FR-011.
+`data_date`, `config_version`, `old_regime`, `new_regime`, `reasons`. FR-011. A trend change
+and a volatility change on the same session give one row.
 
 ### breadth
 
@@ -117,7 +118,7 @@ Key adds `item` (series ID or spread name, for example `10Y-2Y`). Columns: `valu
 
 ### sentiment_reading
 
-Columns: `vix_9d`, `vix_30d`, `vix_3m`, `vix_6m`, `term_state` (`contango`, `backwardation`),
+Columns: `vix_9d`, `vix_30d`, `vix_3m`, `vix_6m`, `term_state` (`contango`, `backwardation`, `not_available`; equal values are `contango`),
 `vix_ratio_30d_3m`, `vix_pct`, `pc_ratio`, `pc_ma10`, `pc_pct`, `flags` (JSON), `notices`.
 FR-036 to FR-038.
 
@@ -140,8 +141,9 @@ input, value, vote or `no_vote` with reason), `missing_inputs` (JSON). FR-033 to
 | source | VARCHAR | `fred` or `alfred` |
 | retrieved_at | TIMESTAMPTZ | |
 
-As-of read (FR-027): for a time T, take the row with the largest `realtime_start` ≤ the
-Eastern date of T. The first value is the row with the smallest `realtime_start` (FR-026).
+As-of read (FR-027): for a time T, a row is public from `realtime_start` plus the configured
+release time of the series in ET (00:00 ET when the series has no release time). Take the
+public row with the largest `realtime_start`. The first value is the row with the smallest `realtime_start` (FR-026).
 
 ### macro_event
 
@@ -170,7 +172,7 @@ Fed calendar file is data here, not configuration (research R10).
 | data_date | DATE | |
 | config_version | VARCHAR | |
 | run_id | VARCHAR | |
-| written_at | TIMESTAMPTZ | |
+| written_at | TIMESTAMPTZ | time of the store write (after the busy retries) |
 | late | BOOLEAN | written after the session open (FR-045) |
 | stale | BOOLEAN | written from an earlier snapshot (FR-039b) |
 | missing_data_date | DATE NULL | |
