@@ -89,6 +89,14 @@ class Store:
         return self._lock is not None
 
     @classmethod
+    def empty(cls, clock: Clock) -> Store:
+        """An empty store in memory with the schema (a report on a store with no file)."""
+        conn = duckdb.connect(":memory:")
+        conn.execute("SET TimeZone = 'UTC'")
+        _apply_schema(conn)
+        return cls(conn, Path(":memory:"), clock, None)
+
+    @classmethod
     def open(cls, path: Path, *, writer: bool, clock: Clock) -> Store:
         if writer:
             path.parent.mkdir(parents=True, exist_ok=True)

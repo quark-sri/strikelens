@@ -260,13 +260,13 @@ status. Check each fact.
 
 ### Tests for User Story 6 (write first, they must fail)
 
-- [ ] T086 [P] [US6] [unit] Summary groups and the disclaimer in `tests/unit/test_status.py`: TC-161, TC-185 (features/status.feature)
-- [ ] T087 [P] [US6] [api] Bind the `@api` scenarios of features/status.feature in `tests/contract/test_status_cli.py` with steps in `tests/contract/steps/status_steps.py`: TC-120, TC-121, TC-122, TC-123 (marker `slow`), TC-182
+- [X] T086 [P] [US6] [unit] Summary groups and the disclaimer in `tests/unit/test_status.py`: TC-161, TC-185 (features/status.feature)
+- [X] T087 [P] [US6] [api] Bind the `@api` scenarios of features/status.feature in `tests/contract/test_status_cli.py` with steps in `tests/contract/steps/status_steps.py`: TC-120, TC-121, TC-122, TC-123 (marker `slow`), TC-182
 
 ### Implementation for User Story 6
 
-- [ ] T088 [US6] Implement `src/strikelens/marketdata/status.py`: symbol status (delisted date, history status, indexes and their notices) and universe summary (current or stale by FR-032b, plus the gap, quarantine and stale-price flags) from `security`, `daily_bar`, `quality_item`, `ingestion_run`, `corporate_action` and `index_membership` (FR-030, FR-031)
-- [ ] T089 [US6] Add `strikelens data status SYMBOL [--json]` and `strikelens data summary [--json]` to `src/strikelens/cli/data.py` with the layout in contracts/cli.md
+- [X] T088 [US6] Implement `src/strikelens/marketdata/status.py`: symbol status (delisted date, history status, indexes and their notices) and universe summary (current or stale by FR-032b, plus the gap, quarantine and stale-price flags) from `security`, `daily_bar`, `quality_item`, `ingestion_run`, `corporate_action` and `index_membership` (FR-030, FR-031)
+- [X] T089 [US6] Add `strikelens data status SYMBOL [--json]` and `strikelens data summary [--json]` to `src/strikelens/cli/data.py` with the layout in contracts/cli.md
 
 **Checkpoint**: The owner can see data problems early.
 

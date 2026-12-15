@@ -6,7 +6,7 @@ import json
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -28,6 +28,14 @@ from strikelens.marketdata.ingest.membership import run_membership_refresh
 from strikelens.marketdata.ingest.refresh import RefreshReport, run_refresh
 from strikelens.marketdata.ingest.run_checks import CheckScope, run_checks
 from strikelens.marketdata.quality.quarantine import Quarantine
+from strikelens.marketdata.status import (
+    last_runs,
+    status_lines,
+    summary_counts,
+    summary_lines,
+    summary_rows,
+    symbol_status,
+)
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository, RunResult
 
@@ -85,6 +93,24 @@ def _report(job: str, report: BackfillReport | RefreshReport, as_json: bool) -> 
         "error": report.error,
     }
     emit(as_json, data, lines)
+
+
+def calendar_lines(entries: list[dict[str, Any]]) -> list[str]:
+    lines = ["Date        Open ET  Close ET  Open UTC  Close UTC"]
+    lines += [
+        f"{e['date']}  {e['open_et']}    {e['close_et']}     {e['open_utc']}     {e['close_utc']}"
+        + ("  early close" if e["early_close"] else "")
+        for e in entries
+    ]
+    return lines
+
+
+def quarantine_lines(items: list[dict[str, Any]]) -> list[str]:
+    return [
+        f"{i['item_id']:>5}  {i['symbol'] or '-':<8} {i['status']:<9} {i['severity']:<10} "
+        f"{i['reason']}  {json.dumps(i['target_key'])}  found {format_eastern(i['found_at'])}"
+        for i in items
+    ] or ["no items"]
 
 
 def _parse_day(value: str | None) -> date | None:
@@ -150,13 +176,7 @@ def calendar(
         }
         for s in sessions
     ]
-    lines = ["Date        Open ET  Close ET  Open UTC  Close UTC"]
-    lines += [
-        f"{e['date']}  {e['open_et']}    {e['close_et']}     {e['open_utc']}     {e['close_utc']}"
-        + ("  early close" if e["early_close"] else "")
-        for e in entries
-    ]
-    emit(as_json, {"sessions": entries}, lines)
+    emit(as_json, {"sessions": entries}, calendar_lines(entries))
 
 
 @data_app.command("refresh")
@@ -172,6 +192,42 @@ def refresh(
         report = run_refresh(_ingest_context(app, store, sources))
     _report("refresh", report, as_json)
     raise typer.Exit(int(RESULT_EXIT[report.result]))
+
+
+@data_app.command("status")
+def status(
+    ctx: typer.Context,
+    symbol: Annotated[str, typer.Argument(help="The ticker.")],
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Show the data status of one symbol (FR-030). An untracked symbol exits with 0."""
+    app = get_context(ctx)
+    app.config()
+    with app.reader_store() as store:
+        found = symbol_status(Repository(store), symbol, to_eastern(app.clock.now()).date())
+    if found is None:
+        text = f"{symbol.upper()} is not tracked"
+        emit(as_json, {"symbol": symbol.upper(), "tracked": False, "message": text}, [text])
+        return
+    emit(as_json, found.to_json() | {"tracked": True}, status_lines(found))
+
+
+@data_app.command("summary")
+def summary(
+    ctx: typer.Context,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Show the universe summary and the last run of each type (FR-031)."""
+    app = get_context(ctx)
+    app.config()
+    now = app.clock.now()
+    last_closed = last_closed_session(app.get_calendar(), now)
+    with app.reader_store() as store:
+        repo = Repository(store)
+        counts = summary_counts(summary_rows(repo, to_eastern(now).date()), last_closed)
+        runs = last_runs(repo)
+    data = {"last_closed_session": last_closed, "counts": counts, "last_runs": runs}
+    emit(as_json, data, summary_lines(counts, runs))
 
 
 membership_app = typer.Typer(help="Index membership.", no_args_is_help=True)
@@ -301,12 +357,7 @@ def quarantine_list(
             }
             for i in repo.items(open_only=open_only)
         ]
-    lines = [
-        f"{i['item_id']:>5}  {i['symbol'] or '-':<8} {i['status']:<9} {i['severity']:<10} "
-        f"{i['reason']}  {json.dumps(i['target_key'])}  found {format_eastern(i['found_at'])}"
-        for i in items
-    ] or ["no items"]
-    emit(as_json, {"items": items}, lines)
+    emit(as_json, {"items": items}, quarantine_lines(items))
 
 
 @quarantine_app.command("accept")

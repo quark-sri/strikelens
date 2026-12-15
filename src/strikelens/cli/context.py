@@ -18,6 +18,7 @@ from strikelens.cli.wiring import Sources, calendar_for, real_sources
 from strikelens.config.marketdata import ConfigError, MarketDataConfig, load_config
 from strikelens.core.clock import Clock, SystemClock
 from strikelens.core.logging import configure_logging
+from strikelens.marketdata.domain import StoreUnavailableError
 from strikelens.marketdata.ports import TradingCalendar
 from strikelens.marketdata.store.db import Store, StoreLockedError
 
@@ -75,6 +76,22 @@ class AppContext:
             store = Store.open(Path(self.config().store.path), writer=True, clock=self.clock)
         except StoreLockedError as exc:
             fail(ExitCode.LOCKED, f"store locked: {exc}")
+        try:
+            yield store
+        finally:
+            store.close()
+
+    @contextmanager
+    def reader_store(self) -> Iterator[Store]:
+        """Open the store for reading. With no database file, the store is empty."""
+        path = Path(self.config().store.path)
+        if not path.exists():
+            store = Store.empty(self.clock)
+        else:
+            try:
+                store = Store.open(path, writer=False, clock=self.clock)
+            except StoreUnavailableError as exc:
+                fail(ExitCode.LOCKED, f"store not readable: {exc}")
         try:
             yield store
         finally:
