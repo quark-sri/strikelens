@@ -14,6 +14,8 @@ closed item points to the place that holds the fact.
 | D-5 | 2026-12-15 | At brief time with no snapshot: wait 30 minutes, then write a "stale" brief from the last snapshot. | spec.md FR-039a, FR-039b |
 | D-6 | 2026-12-15 | Spec 002 has a simple automatic schedule for the analysis and the brief. | spec.md FR-052 to FR-054 |
 | O-1 | 2026-12-15 | Sources confirmed in the plan: FRED and ALFRED for macro and vintages, Cboe daily history files for the VIX indexes, a YAML file for Fed dates. Put/call moved to O-3. | research.md R7 to R10 |
+| O-3 | 2026-12-15 | Put/call source: (a) file import only. The owner imports a CSV file by hand (tasks advice PO-5). | research.md R9, tasks.md US7 |
+| D-9 | 2026-12-15 | Tasks advice: PO-1 to PO-9 accepted. The Cboe VIX feed moves to US5 (PO-4). | reviews/tasks-advice.md |
 | D-7 | 2026-12-15 | The owner accepted all 11 architecture advice findings. | reviews/architecture-advice.md |
 | D-8 | 2026-12-15 | Spec 001 gets one read API addition, `open_reader()` (short-lived read-only store). It goes through a spec 001 change (spec, contract, test) before the spec 002 tasks that use it. | research.md R15, plan.md Technical Context |
 
@@ -22,7 +24,6 @@ closed item points to the place that holds the fact.
 | ID | Question | Where |
 |----|----------|-------|
 | O-2 | Measure the real breadth coverage of past years with the spec 001 data for delisted members. Needs the real spec 001 data (spec 001 T008). | research.md R5, quickstart Part B step 1 |
-| O-3 | Put/call source: no free downloadable source exists after 2019-10-04. Choose: (a) file import only (plan default), (b) drop the put/call part of story 7, or (c) approve a daily-page adapter after a check of the Cboe terms of use. | research.md R9 |
 
 ## Proposals from the test design
 

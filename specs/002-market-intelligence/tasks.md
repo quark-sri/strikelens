@@ -31,7 +31,7 @@ the implementation tasks start.
   FakeCalendar named states, the Sleeper and step-runner fakes, the CLI fixture, the fakes and
   builders files).
 - `@lint` cases run in CI as lint scripts (T007). `@manual` cases go to the quickstart task
-  (T082).
+  (T083).
 
 **Organization**: Tasks are grouped by user story. Each story can be tested alone.
 
@@ -90,6 +90,8 @@ the CLI frame. All stories need these parts.
 - [ ] T020 CLI frame in `src/strikelens/cli/intel.py` and the `intel` group in `src/strikelens/cli/main.py`: config load with exit code 3, the app context of `src/strikelens/cli/context.py` with the clock, the Sleeper, the step runner and the stop condition, exit codes of contracts/cli.md, "Not investment advice." at the end of each text output
 
 **Checkpoint**: The foundation is ready. User story work can start.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -106,7 +108,7 @@ the expected confirmed regimes (TC-001 to TC-019); `strikelens intel analyze` st
 - [ ] T021 [P] [US1] [unit] Statistics in `tests/unit/marketintel/test_stats.py`: TC-003, TC-004, TC-005 (features/regime.feature)
 - [ ] T022 [P] [US1] [unit] Trend and volatility rules in `tests/unit/marketintel/test_regime_rules.py`: TC-001, TC-002, TC-006, TC-007, TC-008, TC-009, TC-016, TC-019 (features/regime.feature)
 - [ ] T023 [P] [US1] [unit] Confirmation state and regime changes in `tests/unit/marketintel/test_regime_state.py`: TC-010, TC-011, TC-012, TC-013, TC-017, TC-018 (features/regime.feature)
-- [ ] T024 [P] [US1] [integration] Analysis job and snapshots in `tests/integration/marketintel/test_analysis.py`: TC-014 (features/regime.feature), TC-100, TC-101, TC-110 (features/history.feature)
+- [ ] T024 [P] [US1] [integration] Analysis job and snapshots in `tests/integration/marketintel/test_analysis.py`: TC-014 (features/regime.feature), TC-100, TC-110 (features/history.feature)
 
 ### Implementation for User Story 1
 
@@ -116,6 +118,8 @@ the expected confirmed regimes (TC-001 to TC-019); `strikelens intel analyze` st
 - [ ] T028 [US1] Commands `intel analyze` and `intel regime` in `src/strikelens/cli/intel.py` (contracts/cli.md)
 
 **Checkpoint**: User story 1 works alone. The MVP regime exists.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -130,7 +134,7 @@ counts (SC-004).
 ### Tests for User Story 2 (write first, they must fail)
 
 - [ ] T029 [P] [US2] [unit] Breadth measures in `tests/unit/marketintel/test_breadth.py`: TC-020, TC-021, TC-022, TC-024, TC-025, TC-026, TC-027, TC-029 (features/breadth.feature)
-- [ ] T030 [P] [US2] [integration] A-D line with catch-up in `tests/integration/marketintel/test_breadth_store.py`: TC-023 (features/breadth.feature)
+- [ ] T030 [P] [US2] [integration] A-D line with catch-up in `tests/integration/marketintel/test_breadth_store.py`: TC-023 (features/breadth.feature), TC-101 (features/history.feature)
 - [ ] T031 [P] [US2] [api] Bind the coverage command scenario of features/boundaries.feature in `tests/contract/marketintel/test_coverage_cli.py` with steps in `tests/contract/marketintel/steps/boundaries_steps.py`: TC-153
 
 ### Implementation for User Story 2
@@ -139,6 +143,8 @@ counts (SC-004).
 - [ ] T033 [US2] Add breadth to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`, and the command `intel coverage` in `src/strikelens/cli/intel.py`
 
 **Checkpoint**: User stories 1 and 2 work alone.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -161,13 +167,16 @@ its brief time (SC-001, TC-132).
 
 ### Implementation for User Story 3
 
-- [ ] T040 [P] [US3] Brief renderer in `src/strikelens/marketintel/brief/render.py` and `brief/templates.py`: header, seven sections, "Not available" lines, the rounding and line rules of contracts/brief.md, 800 words, `(+N more)`, early close and days-since lines, disclaimer. Obey data-model.md `brief.word_count`
+- [ ] T040 [P] [US3] Brief renderer in `src/strikelens/marketintel/brief/render.py` and `brief/templates.py`: header and all seven sections from the snapshot types of T015 (later stories only fill the data), "Not available" lines, the rounding and line rules of contracts/brief.md, 800 words, `(+N more)`, early close and days-since lines, disclaimer. Obey data-model.md `brief.word_count`
 - [ ] T041 [US3] Brief job in `src/strikelens/marketintel/jobs/brief.py`: the last complete session, the wait rule of plan KDP 7 and decisions Q19 (background analysis step, checks each `check_seconds` plus the deadline, busy check counts as "no snapshot yet"), stale and late flags, versions, the file in `reports/briefs/`. Obey data-model.md `brief.version`, `brief.written_at`, `brief.late`, `brief.stale` and `brief.missing_data_date`
 - [ ] T042 [P] [US3] Schedule plan in `src/strikelens/marketintel/schedule_plan.py`: due and missed jobs since the last completed job, times from the calendar (DST, early close)
-- [ ] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
+- [ ] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh, registered here as an empty step that T057 fills → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
 - [ ] T044 [US3] Commands `intel brief write`, `intel brief show` and `intel schedule run` in `src/strikelens/cli/intel.py`
 
-**Checkpoint**: All P1 stories work. The owner gets a brief each session day.
+**Checkpoint**: All P1 stories work. The owner gets a brief each session day. US3-AS9 (a
+failed source) is complete at US7 (TC-134).
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -187,9 +196,11 @@ quadrants for sectors and industries.
 ### Implementation for User Story 4
 
 - [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
-- [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py` and its section in `src/strikelens/marketintel/brief/render.py`
+- [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
 
 **Checkpoint**: Rotation ranks are in the snapshot and the brief.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -206,16 +217,20 @@ events of TC-060 to TC-074.
 - [ ] T049 [P] [US5] [unit] Macro rules in `tests/unit/marketintel/test_macro.py`: TC-061, TC-065, TC-066, TC-067, TC-068, TC-070, TC-072, TC-073, TC-074 (features/macro.feature)
 - [ ] T050 [P] [US5] [integration] Macro refresh and Fed file in `tests/integration/marketintel/test_macro_store.py`: TC-062, TC-069 (features/macro.feature)
 - [ ] T051 [P] [US5] [api] Bind the `@api` scenarios of features/macro.feature in `tests/contract/marketintel/test_macro.py` with steps in `tests/contract/marketintel/steps/macro_steps.py`: TC-060, TC-071
-- [ ] T052 [P] [US5] [integration] Source failure in the chain in `tests/integration/marketintel/test_source_failure.py`: TC-134 (features/schedule.feature)
+- [ ] T052 [P] [US5] [api] Bind the Cboe adapter scenario of features/sentiment.feature in `tests/contract/marketintel/test_vix_source.py` with steps in `tests/contract/marketintel/steps/sentiment_steps.py`: TC-055
 
 ### Implementation for User Story 5
 
 - [ ] T053 [P] [US5] FRED and ALFRED adapter in `src/strikelens/marketintel/adapters/fred.py` (contracts/source-ports.md: vintages, release dates with `include_release_dates_with_no_data`, "." as None, `SourceError` with the series ID, rate limit, key from the environment). Obey data-model.md `macro_observation.realtime_start`, `macro_observation.source`
 - [ ] T054 [P] [US5] Fed calendar file adapter in `src/strikelens/marketintel/adapters/fed_calendar_file.py`
-- [ ] T055 [US5] Macro measures in `src/strikelens/marketintel/measures/macro.py`: as-of value with the release time in ET (decisions Q6), spreads, inversion state, carried yield, event status and the events window. Obey data-model.md `macro_view.inverted`, `macro_view.inverted_sessions`, `macro_view.below_zero_count`, `macro_event.kind`, `macro_event.status`, `macro_event.event_time_utc` and `macro_event.source`
-- [ ] T056 [US5] Source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py` (macro and Fed file part, notices on failure), macro in the analysis job and in the brief section, and the commands `intel sources refresh --macro` and `intel macro calendar` in `src/strikelens/cli/intel.py`
+- [ ] T055 [P] [US5] Cboe VIX adapter in `src/strikelens/marketintel/adapters/cboe_vix.py` (contracts/source-ports.md, `SourceError` with the index code). Obey data-model.md `vix_value.index_code`
+- [ ] T056 [US5] Macro measures in `src/strikelens/marketintel/measures/macro.py`: as-of value with the release time in ET (decisions Q6), spreads, inversion state, carried yield, event status and the events window. Obey data-model.md `macro_view.inverted`, `macro_view.inverted_sessions`, `macro_view.below_zero_count`, `macro_event.kind`, `macro_event.status`, `macro_event.event_time_utc` and `macro_event.source`
+- [ ] T057 [US5] Source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py` (macro, Fed file and VIX parts, notices on failure; it fills the source-refresh step of T043), macro values and the VIX input of the regime in the analysis job, and the commands `intel sources refresh --macro --vix` and `intel macro calendar` in `src/strikelens/cli/intel.py`
 
-**Checkpoint**: Macro data and events are in the snapshot, the brief and the calendar command.
+**Checkpoint**: Macro data, the VIX feed and the events are in the snapshot, the brief and the
+calendar command. US5-AS7 and US5-AS8 (history build) are complete at US8.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -229,15 +244,17 @@ expected votes and posture (TC-040 to TC-047).
 
 ### Tests for User Story 6 (write first, they must fail)
 
-- [ ] T057 [P] [US6] [unit] Cross-asset and posture in `tests/unit/marketintel/test_crossasset_posture.py`: TC-040, TC-041, TC-042, TC-043, TC-044, TC-045, TC-046, TC-047 (features/crossasset_posture.feature)
+- [ ] T058 [P] [US6] [unit] Cross-asset and posture in `tests/unit/marketintel/test_crossasset_posture.py`: TC-040, TC-041, TC-042, TC-043, TC-044, TC-045, TC-046, TC-047 (features/crossasset_posture.feature)
 
 ### Implementation for User Story 6
 
-- [ ] T058 [P] [US6] Cross-asset measures in `src/strikelens/marketintel/measures/crossasset.py`. Obey data-model.md `cross_asset_signal.asset` and `cross_asset_signal.value_date`
-- [ ] T059 [P] [US6] Posture in `src/strikelens/marketintel/measures/posture.py`: the votes of "Default limits", no vote for incomplete breadth, the minimum of 3 inputs. Obey data-model.md `risk_posture.result`, `risk_posture.votes` and `risk_posture.missing_inputs`
-- [ ] T060 [US6] Add cross-asset and posture to the analysis job and the brief section
+- [ ] T059 [P] [US6] Cross-asset measures in `src/strikelens/marketintel/measures/crossasset.py`. Obey data-model.md `cross_asset_signal.asset` and `cross_asset_signal.value_date`
+- [ ] T060 [P] [US6] Posture in `src/strikelens/marketintel/measures/posture.py`: the votes of "Default limits", no vote for incomplete breadth, the minimum of 3 inputs. Obey data-model.md `risk_posture.result`, `risk_posture.votes` and `risk_posture.missing_inputs`
+- [ ] T061 [US6] Add cross-asset and posture to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
 
 **Checkpoint**: The risk posture is in the snapshot and the brief.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
@@ -251,56 +268,61 @@ inputs (SC-005, TC-103); the read API answers by date, revision and as-of time.
 
 ### Tests for User Story 8 (write first, they must fail)
 
-- [ ] T061 [P] [US8] [integration] History build in `tests/integration/marketintel/test_history.py`: TC-102, TC-103, TC-104, TC-105, TC-106, TC-107, TC-108, TC-109 (features/history.feature), TC-063, TC-064 (features/macro.feature)
-- [ ] T062 [P] [US8] [api] Bind the `@api` scenarios of features/read_api.feature in `tests/contract/marketintel/test_read_api.py` with steps in `tests/contract/marketintel/steps/read_api_steps.py`: TC-120, TC-121, TC-122, TC-123, TC-124, TC-125, TC-126, TC-127
+- [ ] T062 [P] [US8] [integration] History build in `tests/integration/marketintel/test_history.py`: TC-102, TC-103, TC-104, TC-105, TC-106, TC-107, TC-108, TC-109 (features/history.feature), TC-063, TC-064 (features/macro.feature)
+- [ ] T063 [P] [US8] [api] Bind the `@api` scenarios of features/read_api.feature in `tests/contract/marketintel/test_read_api.py` with steps in `tests/contract/marketintel/steps/read_api_steps.py`: TC-120, TC-121, TC-122, TC-123, TC-124, TC-125, TC-126, TC-127
 
 ### Implementation for User Story 8
 
-- [ ] T063 [US8] History build in `src/strikelens/marketintel/jobs/history.py`: one code path with the daily run, member intervals with the company on each date, late-input counts with the next-open cutoff, writes in batches with holds of 5 s or less (decisions Q8, Q10), the warm-up of 252 sessions, the rebuild with a new configuration version
-- [ ] T064 [US8] Read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): all functions, latest revision or the one known at `known_at`, `usable_from` and `created_at`, aware datetimes only, typed store errors, short read-only opens
-- [ ] T065 [US8] Commands `intel history build` and `intel versions` in `src/strikelens/cli/intel.py`
+- [ ] T064 [US8] History build in `src/strikelens/marketintel/jobs/history.py`: one code path with the daily run, member intervals with the company on each date, late-input counts with the next-open cutoff, writes in batches with holds of 5 s or less (decisions Q8, Q10), the warm-up of 252 sessions, the rebuild with a new configuration version
+- [ ] T065 [US8] Read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): all functions, latest revision or the one known at `known_at`, `usable_from` and `created_at`, aware datetimes only, typed store errors, short read-only opens
+- [ ] T066 [US8] Commands `intel history build` and `intel versions` in `src/strikelens/cli/intel.py`
 
 **Checkpoint**: Other features can read the regime history and all results.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
 ## Phase 10: User Story 7 - Track sentiment (Priority: P3)
 
 **Goal**: VIX term structure, VIX percentile, the put/call ratio with its average and
-percentile, and the extreme flags.
+percentile, and the extreme flags. The put/call source is the file import (decisions O-3). The
+VIX feed exists from US5.
 
 **Independent Test**: Recorded Cboe files and a put/call file give the expected term structure,
 percentiles and flags (TC-050 to TC-057).
 
 ### Tests for User Story 7 (write first, they must fail)
 
-- [ ] T066 [P] [US7] [unit] Sentiment in `tests/unit/marketintel/test_sentiment.py`: TC-050, TC-051, TC-052, TC-053, TC-057 (features/sentiment.feature)
-- [ ] T067 [P] [US7] [integration] History build with missing sentiment in `tests/integration/marketintel/test_sentiment_history.py`: TC-054 (features/sentiment.feature)
-- [ ] T068 [P] [US7] [api] Bind the `@api` scenarios of features/sentiment.feature in `tests/contract/marketintel/test_sentiment_sources.py` with steps in `tests/contract/marketintel/steps/sentiment_steps.py`: TC-055, TC-056
-- [ ] T069 [P] [US7] [api] Bind the fake-parity scenario of features/boundaries.feature in `tests/contract/marketintel/test_fake_parity.py` (steps in `tests/contract/marketintel/steps/boundaries_steps.py`): TC-152
+- [ ] T067 [P] [US7] [unit] Sentiment in `tests/unit/marketintel/test_sentiment.py`: TC-050, TC-051, TC-052, TC-053, TC-057 (features/sentiment.feature)
+- [ ] T068 [P] [US7] [integration] History build with missing sentiment in `tests/integration/marketintel/test_sentiment_history.py`: TC-054 (features/sentiment.feature)
+- [ ] T069 [P] [US7] [api] Bind the put/call import scenario of features/sentiment.feature in `tests/contract/marketintel/test_putcall_source.py` (steps in `tests/contract/marketintel/steps/sentiment_steps.py`): TC-056
+- [ ] T070 [P] [US7] [api] Bind the fake-parity scenario of features/boundaries.feature in `tests/contract/marketintel/test_fake_parity.py` (steps in `tests/contract/marketintel/steps/boundaries_steps.py`): TC-152
 
 ### Implementation for User Story 7
 
-- [ ] T070 [P] [US7] Cboe VIX adapter in `src/strikelens/marketintel/adapters/cboe_vix.py` (contracts/source-ports.md, `SourceError` with the index code). Obey data-model.md `vix_value.index_code`
 - [ ] T071 [P] [US7] Put/call file adapter in `src/strikelens/marketintel/adapters/putcall_file.py`: all rows or none, the line number of a bad row. Obey data-model.md `putcall_value.source`
 - [ ] T072 [US7] Sentiment measures in `src/strikelens/marketintel/measures/sentiment.py`: term structure with the 6-month fallback, equal values as contango, VIX percentile over 252, put/call MA and percentile, minimum history of 126, flags for the VIX and the put/call ratio. Obey data-model.md `sentiment_reading.term_state`, `sentiment_reading.vix_pct`, `sentiment_reading.pc_ma10`, `sentiment_reading.pc_pct` and `sentiment_reading.flags`
-- [ ] T073 [US7] Add the VIX and put/call parts to the source refresh job, sentiment to the analysis job, the history build and the brief section, the term-structure vote to the posture, and `intel sources refresh --vix --putcall FILE` in `src/strikelens/cli/intel.py`
+- [ ] T073 [US7] Add the put/call part to the source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py`, sentiment to the analysis job and the history build, connect the stored term state to the posture input, and `intel sources refresh --putcall FILE` in `src/strikelens/cli/intel.py`
+- [ ] T074 [US7] [integration] Source failure (written after T073, because it needs the Cboe source of US5, the signals of US6 and the sentiment of US7) in the chain in `tests/integration/marketintel/test_source_failure.py`: TC-134 (features/schedule.feature)
 
 **Checkpoint**: All user stories work alone.
+Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
+the phase commit.
 
 ---
 
 ## Phase 11: Polish & Cross-Cutting Concerns
 
-- [ ] T074 [P] [integration] Full-size performance check in `tests/integration/marketintel/test_performance.py` (`@slow`): TC-111 (features/history.feature)
-- [ ] T075 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` case is bound
-- [ ] T076 [P] Coverage of `src/strikelens/marketintel/` is 80% or more; `ruff`, `ruff format --check` and `mypy --strict` pass
-- [ ] T077 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status
-- [ ] T078 Constitution check on the code: no order path, "Not investment advice." on each brief and text output, Decimal for external values, source and `retrieved_at` on each stored external value, no secrets
-- [ ] T079 Run the `reviewer` subagent on the full spec 002 diff and fix each blocker and major finding
-- [ ] T080 [P] Add the launchd agent example for `strikelens intel schedule run` with `KeepAlive` to `docs/` (quickstart Part B)
-- [ ] T081 Run quickstart.md Part A (automated checks) and fix each failure
-- [ ] T082 Owner checks with the real sources (not automated), quickstart.md Part B: TC-160, TC-161, TC-162, TC-163 (features/manual.feature). Record the results and update decisions O-2 and O-3
+- [ ] T075 [P] [integration] Full-size performance check in `tests/integration/marketintel/test_performance.py` (`@slow`): TC-111 (features/history.feature)
+- [ ] T076 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` case is bound
+- [ ] T077 [P] Coverage of `src/strikelens/marketintel/` is 80% or more; `ruff`, `ruff format --check` and `mypy --strict` pass
+- [ ] T078 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status
+- [ ] T079 Constitution check on the code: no order path, "Not investment advice." on each brief and text output, Decimal for external values, source and `retrieved_at` on each stored external value, no secrets
+- [ ] T080 Run the `reviewer` subagent on the full spec 002 diff (in addition to the checkpoint reviews) and fix each blocker and major finding
+- [ ] T081 [P] Add the launchd agent example for `strikelens intel schedule run` with `KeepAlive` to `docs/` (quickstart Part B)
+- [ ] T082 Run quickstart.md Part A (automated checks) and fix each failure
+- [ ] T083 Owner checks with the real sources (not automated), quickstart.md Part B: TC-160, TC-161, TC-162, TC-163 (features/manual.feature). Record the results and update decision O-2
 
 ---
 
@@ -319,10 +341,11 @@ percentiles and flags (TC-050 to TC-057).
 - **US2 (P1)**: needs Foundational; it extends the US1 analysis job.
 - **US3 (P1)**: needs US1 and US2 (the brief shows their sections; others show "Not available").
 - **US4 (P2)**: needs US1 (analysis job). TC-015 also needs the US2 breadth measures.
-- **US5 (P2)**: needs US1. TC-134 needs the US3 schedule loop.
+- **US5 (P2)**: needs US1 and US3 (it fills the source-refresh step of the schedule loop).
 - **US6 (P2)**: needs US1, US2 (breadth vote) and US5 (oil and dollar series).
 - **US8 (P2)**: needs US1 to US6 (the history build covers all sections). TC-063 and TC-064 need US5.
-- **US7 (P3)**: needs US5 (source refresh job), US6 (posture vote) and US8 (TC-054 uses the history build).
+- **US7 (P3)**: needs US5 (source refresh job and the VIX feed), US6 (posture input) and US8
+  (TC-054 uses the history build). TC-134 (in US7) needs US3, US5, US6 and US7.
 
 ### Within Each User Story
 
@@ -338,11 +361,11 @@ percentiles and flags (TC-050 to TC-057).
 - US1: tests T021–T024 together; then T025.
 - US3: tests T034–T039 together; then T040 and T042 together.
 - US4: T045 and T046 together.
-- US5: tests T049–T052 together; then T053 and T054 together.
-- US6: T058 and T059 together.
-- US8: T061 and T062 together.
-- US7: tests T066–T069 together; then T070 and T071 together.
-- Polish: T074–T077 together.
+- US5: tests T049–T052 together; then T053, T054 and T055 together.
+- US6: T059 and T060 together.
+- US8: T062 and T063 together.
+- US7: tests T067–T070 together.
+- Polish: T075–T078 together.
 
 ---
 
@@ -387,7 +410,7 @@ Task: "Schedule plan in src/strikelens/marketintel/schedule_plan.py"
 3. US2 → breadth.
 4. US3 → the daily brief and the schedule.
 5. US4 → rotation ranks.
-6. US5 → macro data and Fed dates.
+6. US5 → macro data, Fed dates and the VIX feed.
 7. US6 → cross-asset signals and the risk posture.
 8. US8 → history build and the read API for other features.
 9. US7 → sentiment.
@@ -399,8 +422,8 @@ Task: "Schedule plan in src/strikelens/marketintel/schedule_plan.py"
 - [P] tasks use different files and have no dependency on an open task. Test tasks that share a
   steps file (`boundaries_steps.py`) add their own steps to it; merge with care.
 - Give each well-scoped task to the `implementer` subagent (CLAUDE.md). The main session keeps
-  the design and the cross-module work (T001, T017, T027, T043, T063).
+  the design and the cross-module work (T001, T017, T027, T043, T064).
 - Check that each test fails before you write the code for it.
 - Commit after each task or each small group of tasks.
-- Tests never call a real source. T082 and quickstart.md Part B are the only real-source work,
+- Tests never call a real source. T083 and quickstart.md Part B are the only real-source work,
   and the owner does them by hand.
