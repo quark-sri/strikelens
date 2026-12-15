@@ -27,15 +27,20 @@ uv run pytest --cov=strikelens --cov-fail-under=80
 Expected result: all tests pass and coverage is 80% or more. The tests use recorded vendor
 responses in `tests/fixtures/` and a frozen clock.
 
+**Result (2026-12-15, Phase 10)**: PASS. ruff, `mypy --strict`, the lint scripts, the schema
+check and the traceability check (no case without a test) pass. pytest with the slow tests:
+324 passed, 1 skipped; coverage is more than 80%. The skipped case is TC-069. It waits for the
+recorded Tiingo reference responses (task T008). Part B is not run yet: the owner runs it.
+
 | Scenario | Test location | What it proves |
 |----------|---------------|----------------|
 | User story 1 (backfill, splits, dividends, provenance, resume, no default adjustment) | `tests/integration/test_backfill.py`, `tests/unit/test_adjustment.py` | SC-001, SC-003, SC-008 |
 | User story 2 (calendar: holidays, early closes, DST, unplanned closures) | `tests/unit/test_calendar.py` | SC-002 |
 | User story 3 (quality checks, quarantine, large-move cross-check, owner review) | `tests/unit/test_quality_checks.py`, `tests/integration/test_quarantine.py` | SC-006 |
-| User story 4 (refresh adds only new data, idempotent, vendor corrections, closed day) | `tests/integration/test_refresh.py` | SC-005 |
+| User story 4 (refresh adds only new data, idempotent, vendor corrections, closed day) | `tests/integration/test_refresh.py`, `tests/unit/test_refresh_rules.py` | SC-004, SC-005 |
 | User story 5 (point-in-time membership, delisted, ticker change, warning) | `tests/integration/test_membership.py` | SC-009 |
-| User story 6 (symbol status and summary) | `tests/contract/test_cli_status.py` | SC-007 |
-| User story 7 (intraday watchlist, early close) | `tests/integration/test_intraday.py` | — |
+| User story 6 (symbol status and summary) | `tests/unit/test_status.py`, `tests/contract/test_status_cli.py` | SC-007 |
+| User story 7 (intraday watchlist, early close) | `tests/unit/test_intraday.py`, `tests/integration/test_intraday.py` | — |
 | Read API rules (stale flag, quarantine gap notice, as-of) | `tests/contract/test_read_api.py` | SC-008a |
 
 ## Part B — manual run with real free sources

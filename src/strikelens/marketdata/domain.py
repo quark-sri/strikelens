@@ -12,6 +12,7 @@ from enum import StrEnum
 from typing import Literal
 
 from strikelens.core.errors import InvalidRequestError
+from strikelens.core.timeutil import require_aware
 
 __all__ = [
     "Action",
@@ -140,8 +141,17 @@ class MembersResult:
 # --- What adapters return (contracts/vendor-ports.md) -----------------------------------
 
 
+class _Provenance:
+    """Each vendor record has an aware retrieval time (FR-022). A naive time is refused."""
+
+    retrieved_at: datetime
+
+    def __post_init__(self) -> None:
+        require_aware(self.retrieved_at, "retrieved_at")
+
+
 @dataclass(frozen=True)
-class RawBar:
+class RawBar(_Provenance):
     ticker: str
     session_date: date | None
     start_utc: datetime | None
@@ -156,7 +166,7 @@ class RawBar:
 
 
 @dataclass(frozen=True)
-class RawAction:
+class RawAction(_Provenance):
     ticker: str
     action_type: str  # data-model.md corporate_action.action_type
     ex_date: date
@@ -170,7 +180,7 @@ class RawAction:
 
 
 @dataclass(frozen=True)
-class RawAsset:
+class RawAsset(_Provenance):
     ticker: str
     name: str
     security_type: Literal["stock", "etf"]
@@ -183,7 +193,7 @@ class RawAsset:
 
 
 @dataclass(frozen=True)
-class SourceFinding:
+class SourceFinding(_Provenance):
     """A vendor record that an adapter rejected, for the quality items (adapter rule 3)."""
 
     ticker: str
@@ -202,7 +212,7 @@ class MembershipChange:
 
 
 @dataclass(frozen=True)
-class MembershipData:
+class MembershipData(_Provenance):
     index_code: IndexCode
     kind: Literal["change_list", "snapshot"]
     source: str

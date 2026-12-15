@@ -9,6 +9,11 @@ from tests.contract.steps.read_api_steps import *  # noqa: F403
 FEATURE = "read-api.feature"
 
 
+@scenario(FEATURE, "The read API has all its functions and never calls a vendor")
+def test_read_api_functions() -> None:
+    """TC-101."""
+
+
 @scenario(FEATURE, "A read with no adjustment is rejected and the error names the allowed values")
 def test_no_adjustment() -> None:
     """TC-102."""

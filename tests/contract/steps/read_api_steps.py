@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+import respx
 from pytest_bdd import given, parsers, then, when
 
 from strikelens.calendar.xnys import XnysCalendar
 from strikelens.marketdata import api
 from strikelens.marketdata.api import MarketDataReader
-from strikelens.marketdata.domain import ActionsResult, BarsResult, MembersResult
+from strikelens.marketdata.domain import ActionsResult, BarsResult, MembersResult, Session
 from strikelens.marketdata.quality.quarantine import Quarantine
 from strikelens.marketdata.store.db import Store
-from strikelens.marketdata.store.repositories import Repository
+from strikelens.marketdata.store.repositories import IntradayBarRow, Repository
 from tests.fakes import FakeClock
 
 D = date.fromisoformat
@@ -31,6 +33,7 @@ class ReadWorld:
     last_day: date | None = None  # the bar of the last "has a bar for" step
     actions: ActionsResult | None = None
     members: MembersResult | None = None
+    calls: dict[str, object] = field(default_factory=dict)  # TC-101: result of each function
 
 
 @pytest.fixture
@@ -373,3 +376,129 @@ def _read_actions(read: ReadWorld, ticker: str, year: int, as_of: str) -> None:
         read.actions = api.get_corporate_actions(
             [ticker], date(year, 1, 1), date(year, 12, 31), as_of=_utc(as_of)
         )
+
+
+# --- the functions of the contract (TC-101) ----------------------------------------------------
+
+CONTRACT: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # function: (parameter names in order, keyword-only names)
+    "get_daily_bars": (("symbols", "start", "end", "adjustment", "as_of"), ("adjustment", "as_of")),
+    "get_intraday_bars": (
+        ("symbols", "start_utc", "end_utc", "interval", "adjustment", "as_of"),
+        ("interval", "adjustment", "as_of"),
+    ),
+    "get_corporate_actions": (("symbols", "start", "end", "as_of"), ("as_of",)),
+    "get_index_members": (("index_code", "on"), ()),
+    "get_universe": (("name", "on"), ()),
+    "is_session": (("day",), ()),
+    "sessions": (("start", "end"), ()),
+    "session_open_close": (("day",), ()),
+    "last_closed_session": (("now",), ()),
+}
+
+
+@given("a store with the standard fixture data")
+def _standard_data(read: ReadWorld) -> None:
+    read.clock.set(_utc("2026-03-06T23:00:00Z"))
+    _bars(read, "AAA", "2026-03-02", "2026-03-06")
+    repo = Repository(read.reader.store)
+    sid = read.sids["AAA"]
+    start = _utc("2026-03-05T14:30:00Z")
+    p = Decimal("11.0000")
+    rows = [
+        IntradayBarRow(sid, "5m", start + timedelta(minutes=5 * i), (p, p, p, p), 400, "test", OLD)
+        for i in range(3)
+    ]
+    repo.write_intraday_bars(rows, None)
+    repo.upsert_action(
+        sid,
+        action_type="split",
+        ex_date=D("2026-03-04"),
+        source="test",
+        retrieved_at=OLD,
+        known_at=OLD,
+        split_from=1,
+        split_to=2,
+    )
+    repo.open_member("SP500", sid, D("2026-03-01"), source="test", retrieved_at=OLD)
+
+
+OLD = datetime(2024, 1, 2, tzinfo=UTC)
+
+
+@when("I call each read function with fixture inputs")
+def _call_each(read: ReadWorld) -> None:
+    mon, fri = D("2026-03-02"), D("2026-03-06")
+    with api.use_reader(read.reader):
+        read.calls = {
+            "get_daily_bars": api.get_daily_bars(["AAA"], mon, fri, adjustment="raw"),
+            "get_intraday_bars": api.get_intraday_bars(
+                ["AAA"],
+                _utc("2026-03-05T14:30:00Z"),
+                _utc("2026-03-05T14:45:00Z"),
+                interval="5m",
+                adjustment="raw",
+            ),
+            "get_corporate_actions": api.get_corporate_actions(["AAA"], mon, fri),
+            "get_index_members": api.get_index_members("SP500", D("2026-03-05")),
+            "get_universe": api.get_universe("default", D("2026-03-05")),
+            "is_session": api.is_session(mon),
+            "sessions": api.sessions(mon, fri),
+            "session_open_close": api.session_open_close(mon),
+            "last_closed_session": api.last_closed_session(),
+        }
+
+
+@then("each function has the parameters of contracts/read-api.md")
+def _parameters(read: ReadWorld) -> None:
+    for name, (expected, _) in CONTRACT.items():
+        function = getattr(api, name)
+        assert tuple(inspect.signature(function).parameters) == expected, name
+
+
+@then('"adjustment" is a keyword-only parameter')
+def _keyword_only(read: ReadWorld) -> None:
+    for name, (_, keyword_only) in CONTRACT.items():
+        parameters = inspect.signature(getattr(api, name)).parameters
+        for parameter in parameters.values():
+            is_keyword_only = parameter.kind is inspect.Parameter.KEYWORD_ONLY
+            assert is_keyword_only == (parameter.name in keyword_only), (name, parameter.name)
+    for name in ("get_daily_bars", "get_intraday_bars"):
+        assert inspect.signature(getattr(api, name)).parameters["adjustment"].kind is (
+            inspect.Parameter.KEYWORD_ONLY
+        )
+
+
+@then("each call returns its result type with the expected fixture value")
+def _results(read: ReadWorld) -> None:
+    c = read.calls
+    daily = c["get_daily_bars"]
+    assert isinstance(daily, BarsResult) and daily.adjustment == "raw"
+    assert len(daily.bars) == 5 and daily.bars[0].close == Decimal("12.0000")
+    intraday = c["get_intraday_bars"]
+    assert isinstance(intraday, BarsResult)
+    assert [b.start_utc for b in intraday.bars] == [
+        _utc("2026-03-05T14:30:00Z"),
+        _utc("2026-03-05T14:35:00Z"),
+        _utc("2026-03-05T14:40:00Z"),
+    ]
+    actions = c["get_corporate_actions"]
+    assert isinstance(actions, ActionsResult)
+    assert [(a.symbol, a.action_type, a.ex_date) for a in actions.actions] == [
+        ("AAA", "split", D("2026-03-04"))
+    ]
+    members = c["get_index_members"]
+    assert isinstance(members, MembersResult) and members.symbols == ("AAA",)
+    universe = c["get_universe"]
+    assert isinstance(universe, MembersResult) and universe.symbols == ("AAA",)
+    assert c["is_session"] is True
+    listed = c["sessions"]
+    assert isinstance(listed, tuple) and all(isinstance(x, Session) for x in listed)
+    assert [x.day for x in listed] == [D(f"2026-03-0{n}") for n in range(2, 7)]
+    assert c["session_open_close"] == (_utc("2026-03-02T14:30:00Z"), _utc("2026-03-02T21:00:00Z"))
+    assert c["last_closed_session"] == D("2026-03-06")
+
+
+@then("no HTTP request was made")
+def _no_http(http: respx.MockRouter) -> None:
+    assert http.calls.call_count == 0

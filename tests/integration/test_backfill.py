@@ -16,11 +16,19 @@ import respx
 from strikelens.calendar.xnys import XnysCalendar
 from strikelens.config.marketdata import MarketDataConfig, config_version
 from strikelens.marketdata.adjustment import AdjAction, PriceBar, adjust
-from strikelens.marketdata.domain import Adjustment, RawAction, RawBar
+from strikelens.marketdata.domain import Adjustment, MembershipData, RawAction, RawBar
 from strikelens.marketdata.ingest.backfill import run_backfill
+from strikelens.marketdata.ingest.intraday import run_intraday_refresh
+from strikelens.marketdata.ingest.membership import load_change_list, load_snapshot
 from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository
-from tests.fakes import FakeCalendar, FakeClock, FakeCorporateActionSource, FakeDailyBarSource
+from tests.fakes import (
+    FakeCalendar,
+    FakeClock,
+    FakeCorporateActionSource,
+    FakeDailyBarSource,
+    FakeIntradayBarSource,
+)
 from tests.ingest_support import OLD, bar, bars_for, make_ctx
 from tests.vendor import ALPACA_DATA, TIINGO, alpaca, tiingo
 
@@ -317,3 +325,69 @@ def test_adjusted_closes_match_reference(http: respx.MockRouter) -> None:
         reference = {D(r["date"][:10]): Decimal(str(r["adjClose"])) for r in rows}
         for day, close in adjusted.items():
             assert abs(close - reference[day]) <= reference[day] * Decimal("0.0001"), (ticker, day)
+
+
+@pytest.mark.tc("TC-065")
+def test_each_record_has_source_and_utc_retrieval_time(
+    store: Store, config: MarketDataConfig
+) -> None:
+    clock = FakeClock(DEC_15)
+    cal = FakeCalendar.regular(D("2026-11-02"), D("2026-12-31"))
+    days = sessions(cal, D("2026-11-02"), D("2026-12-15"))
+    primary = FakeDailyBarSource("fake", bars_for("AAA", days), clock=clock, calendar=cal)
+    dividend = RawAction(
+        "AAA", "cash_dividend", D("2026-11-16"), "actions", OLD, cash_amount=Decimal("0.2500")
+    )
+    actions = FakeCorporateActionSource("actions", [dividend], clock=clock)
+    ctx = make_ctx(store, config, clock, cal, primary, actions=actions)
+    assert run_backfill(ctx, symbols=["AAA"], start=D("2026-11-02")).result == "succeeded"
+    # an intraday refresh: one 5-minute bar on the open of the last session
+    start = datetime(2026, 12, 15, 14, 30, tzinfo=UTC)
+    p = Decimal("10.0000")
+    intraday = [RawBar("AAA", None, start, p, p, p, p, 400, "alpaca", OLD)]
+    run_intraday_refresh(
+        ctx.repo,
+        FakeIntradayBarSource("alpaca", intraday, clock=clock),
+        XnysCalendar(),
+        clock.now(),
+        watchlist=["AAA"],
+        intraday_days=10,
+        recheck_sessions=5,
+        config_version="v",
+    )
+    # a change list and a snapshot
+    changes = MembershipData(
+        "SP500",
+        "change_list",
+        "fixture",
+        "v1",
+        DEC_15,
+        current=("AAA",),
+    )
+    load_change_list(ctx.repo, changes, cal, history_from=D("2026-11-02"), limits=None)
+    snap = MembershipData(
+        "R1000",
+        "snapshot",
+        "etf-holdings",
+        "2026-12-15",
+        DEC_15,
+        current=("AAA",),
+        snapshot_date=D("2026-12-15"),
+    )
+    load_snapshot(ctx.repo, snap, run_id=None)
+    # Each write path keeps the source that delivered the record and the fetch time (the
+    # fake sources stamp the clock time, DEC_15). Distinct source names catch a mix-up.
+    expected = {
+        "security": {("fake", DEC_15)},
+        "ticker_history": {("fake", DEC_15)},
+        "daily_bar": {("fake", DEC_15)},
+        "intraday_bar": {("alpaca", DEC_15)},
+        "corporate_action": {("actions", DEC_15)},
+        "index_membership": {("fixture@v1", DEC_15), ("etf-holdings@2026-12-15", DEC_15)},
+        "membership_snapshot": {("etf-holdings", DEC_15)},
+    }
+    for table, pairs in expected.items():
+        rows = store.query(f"SELECT source, retrieved_at FROM {table}")
+        assert rows, f"{table} has no rows"
+        assert {(s, r) for s, r in rows} == pairs, table
+        assert all(r.utcoffset() == timedelta(0) for _, r in rows), table

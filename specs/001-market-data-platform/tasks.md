@@ -120,9 +120,9 @@ Index members come in US5.
 - [X] T033 [P] [US1] [integration] Adapters with recorded responses in `tests/integration/test_adapters.py`: TC-051, TC-052, TC-056 (features/adapters.feature)
 - [X] T034 [P] [US1] [api] Bind the vendor-port scenario of features/adapters.feature in `tests/contract/test_vendor_ports.py` with steps in `tests/contract/steps/adapters_steps.py`: TC-156
 - [X] T035 [P] [US1] [unit] Backfill window and history status in `tests/unit/test_backfill_plan.py`: TC-060, TC-061, TC-186 (features/backfill.feature, features/quality.feature)
-- [ ] T036 [P] [US1] [integration] Backfill runs in `tests/integration/test_backfill.py`: TC-062, TC-063, TC-064, TC-065, TC-066, TC-068, TC-069, TC-174 (features/backfill.feature). Open: TC-065 needs the intraday and membership loads (US5, US6). TC-069 skips until T008 records the reference data
+- [X] T036 [P] [US1] [integration] Backfill runs in `tests/integration/test_backfill.py`: TC-062, TC-063, TC-064, TC-065, TC-066, TC-068, TC-069, TC-174 (features/backfill.feature). Open: TC-065 needs the intraday and membership loads (US5, US6). TC-069 skips until T008 records the reference data
 - [X] T037 [P] [US1] [integration] Bar and action storage in `tests/integration/test_store.py`: TC-039, TC-040, TC-151 (features/storage.feature)
-- [ ] T038 [P] [US1] [api] Bind the US1 scenarios of features/read-api.feature in `tests/contract/test_read_api.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-101, TC-102, TC-191, TC-192, TC-193. Open: TC-101 needs all read functions (after US6)
+- [X] T038 [P] [US1] [api] Bind the US1 scenarios of features/read-api.feature in `tests/contract/test_read_api.py` with steps in `tests/contract/steps/read_api_steps.py`: TC-101, TC-102, TC-191, TC-192, TC-193. Open: TC-101 needs all read functions (after US6)
 
 ### Implementation for User Story 1
 
@@ -303,12 +303,12 @@ early-close day and a normal day. Check the bars and the checks.
 
 **Purpose**: Documents and the final checks.
 
-- [ ] T099 [P] Add a "Market data" section to `README.md`: set-up, `.env` keys, the `strikelens data` commands, and the free-source limits
-- [ ] T100 [P] Update `docs/HANDOFF.md` with the status of spec 001, the decisions (decisions.md), and the next step (spec 002)
-- [ ] T101 [P] Write a constitution PATCH proposal in `docs/proposals/constitution-exact-decimal-prices.md` for the owner: allow exact `DECIMAL` prices with 4 decimals (plan.md Complexity Tracking). Do not change `.specify/memory/constitution.md` without the owner's approval
-- [ ] T102 Run `scripts/check_traceability.py` and fix each case that has no test, two tests, or no binding
-- [ ] T103 Run `ruff check`, `ruff format --check`, `mypy --strict`, the lint scripts and `pytest --cov` (with `-m slow`), and fix all findings until the coverage is 80% or more
-- [ ] T104 Run quickstart.md Part A and record the result in quickstart.md. Part B holds the manual checks TC-140, TC-141 and TC-142 (features/manual.feature); the owner runs them with the real sources
+- [X] T099 [P] Add a "Market data" section to `README.md`: set-up, `.env` keys, the `strikelens data` commands, and the free-source limits
+- [X] T100 [P] Update `docs/HANDOFF.md` with the status of spec 001, the decisions (decisions.md), and the next step (spec 002)
+- [X] T101 [P] Write a constitution PATCH proposal in `docs/proposals/constitution-exact-decimal-prices.md` for the owner: allow exact `DECIMAL` prices with 4 decimals (plan.md Complexity Tracking). Do not change `.specify/memory/constitution.md` without the owner's approval
+- [X] T102 Run `scripts/check_traceability.py` and fix each case that has no test, two tests, or no binding
+- [X] T103 Run `ruff check`, `ruff format --check`, `mypy --strict`, the lint scripts and `pytest --cov` (with `-m slow`), and fix all findings until the coverage is 80% or more
+- [X] T104 Run quickstart.md Part A and record the result in quickstart.md. Part B holds the manual checks TC-140, TC-141 and TC-142 (features/manual.feature); the owner runs them with the real sources
 
 ---
 
