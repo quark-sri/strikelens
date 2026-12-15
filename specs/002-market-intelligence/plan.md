@@ -38,7 +38,7 @@ spec 001 change (spec, contract, test) before the spec 002 tasks that use it.
 **Testing**: `pytest`, `pytest-bdd` (the `@api` scenarios in `features/`), `pytest-cov`,
 `respx` (recorded FRED and Cboe responses), `freezegun`, `hypothesis` (percentile, RS,
 quadrant and vote rules); `ruff`; `mypy --strict`. Spec 001 data comes from a store builder or
-a fake reader typed against the read API.
+the fake reader in `tests/marketintel/fakes.py`, typed against the read API.
 
 **Target Platform**: The owner's local computer (macOS; Linux works too) (D5)
 
@@ -145,13 +145,16 @@ src/strikelens/
     ├── brief/
     │   ├── render.py                     # sections from snapshot, word and line limits
     │   └── templates.py                  # fixed text templates
-    └── schedule_plan.py                  # pure: due and missed jobs from calendar + clock (R11)
+    ├── schedule_plan.py                  # pure: due and missed jobs from calendar + clock (R11)
+    └── runtime.py                        # real step runner and Sleeper (decisions Q18)
 src/strikelens/cli/
 ├── intel.py                              # `strikelens intel ...`
 └── intel_schedule.py                     # loop, time-outs, after-close chain incl. spec 001 refresh
 tests/
 ├── marketintel/
-│   ├── builders.py                       # fake spec 001 reader with named market states
+│   ├── fakes.py                          # fake sources, fake spec 001 reader, FakeSleeper, FakeStepRunner, FakeStoreLockHolder (mypy --strict)
+│   ├── builders.py                       # named market states, spec 001 store helper, IntelStoreBuilder
+│   ├── conftest.py                       # clock default, intel store, CLI fixture
 │   └── fixtures/                         # recorded FRED JSON, Cboe CSV, put/call CSV, calendar
 ├── unit/marketintel/
 ├── integration/marketintel/              # jobs + DuckDB in a temp folder + fake adapters
@@ -176,7 +179,8 @@ same.
    the same key changes nothing (FR-007). A rebuild with a new configuration adds rows with the
    new version and keeps the old rows (FR-050).
 4. **Point in time.** The daily run reads spec 001 with `as_of` = the analysis time. Macro
-   values use the vintage that was public at the data-date close (FR-027). The history build
+   values use the vintage that was public at the `as_of` time: the release date plus the
+   configured release time in ET (FR-027, decisions Q6). The history build
    uses the same functions over the full series, and records late inputs as notices (research
    R2, FR-049a).
 5. **Catch-up and replay.** The analysis first makes each missing snapshot of the configuration

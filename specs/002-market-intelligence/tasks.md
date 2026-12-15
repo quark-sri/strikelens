@@ -81,10 +81,10 @@ the CLI frame. All stories need these parts.
 
 ### Implementation for the foundation
 
-- [ ] T014 Configuration model in `src/strikelens/config/marketintel.py`: pydantic model of contracts/config.md, load and validate both files, messages `<file>: <field>: <reason>`, the configuration version as the hash of the result fields only, the JSON schema to `config/schema/marketintel.schema.json`
+- [ ] T014 Configuration model in `src/strikelens/config/marketintel.py`: pydantic model of contracts/config.md, load and validate both files, messages `<file>: <field>: <reason>`, the configuration version as the hash of the result fields only, the JSON schema to `config/schema/marketintel.schema.json`. Obey data-model.md `intel_run.config_version` (hash of the result fields only)
 - [ ] T015 [P] Domain types in `src/strikelens/marketintel/domain.py`: `Regime`, `RegimeChange`, `BreadthResult`, `RotationRank`, `CrossAssetSignal`, `MacroValue`, `MacroEvent`, `SentimentReading`, `PostureResult`, `MarketSnapshot`, `Notice` (codes of data-model.md "Notice"), `ConfigVersionInfo`
 - [ ] T016 [P] Ports in `src/strikelens/marketintel/ports.py`: `MacroSource`, `VixSource`, `PutCallSource`, `FedCalendarSource` (contracts/source-ports.md), `SourceError`, and the `StepRunner` and `Sleeper` Protocols (decisions Q18)
-- [ ] T017 Store in `src/strikelens/marketintel/store/schema.sql`, `store/db.py` and `store/repositories.py`: all tables of data-model.md with their keys; no SQL time defaults; writer and read-only opens; `StoreBusyError` and `StoreUnavailableError`; busy retries from `busy_retry_seconds`; the store-open helpers raise `StepCancelled` when the step's cancel token is set. Obey data-model.md `intel_run.kind`, `intel_run.trigger`, `intel_run.result`, `snapshot.revision`, `snapshot.input_fingerprint`, `snapshot.sections`, `macro_observation.value`, `macro_observation.realtime_end`, `vix_value.close` and `putcall_value.equity_pc_ratio` (exact `DECIMAL`)
+- [ ] T017 Store in `src/strikelens/marketintel/store/schema.sql`, `store/db.py` and `store/repositories.py`: all tables of data-model.md with their keys; no SQL time defaults; writer and read-only opens; `StoreBusyError` and `StoreUnavailableError`; busy retries from `busy_retry_seconds`; the store-open helpers raise `StepCancelled` when the step's cancel token is set. Obey data-model.md `intel_run.kind`, `intel_run.trigger`, `intel_run.result`, `snapshot.revision`, `snapshot.input_fingerprint`, `snapshot.sections`, `macro_observation.period_date` (primary-key part), `macro_observation.value`, `macro_observation.realtime_end`, `vix_value.close` and `putcall_value.equity_pc_ratio` (exact `DECIMAL`)
 - [ ] T018 [P] Series loader in `src/strikelens/marketintel/series.py`: split-adjusted reads through the spec 001 API inside `open_reader()`, closes as float arrays by session, spec 001 notices kept (plan KDP 1)
 - [ ] T019 [P] Real step runner and Sleeper in `src/strikelens/marketintel/runtime.py`: a worker with a time-out and a cancel token, `timed_out` result, the real sleep
 - [ ] T020 CLI frame in `src/strikelens/cli/intel.py` and the `intel` group in `src/strikelens/cli/main.py`: config load with exit code 3, the app context of `src/strikelens/cli/context.py` with the clock, the Sleeper, the step runner and the stop condition, exit codes of contracts/cli.md, "Not investment advice." at the end of each text output
@@ -113,7 +113,7 @@ the expected confirmed regimes (TC-001 to TC-019); `strikelens intel analyze` st
 ### Implementation for User Story 1
 
 - [ ] T025 [P] [US1] SMA, slope, realized volatility (log returns, ddof 1, √252) and percentile in `src/strikelens/marketintel/measures/stats.py`
-- [ ] T026 [US1] Regime rules and the confirmation replay in `src/strikelens/marketintel/measures/regime.py`: the trend and volatility rules of "Default limits", the VIX rule with the 756 window, SHORT_HISTORY, VIX_NOT_AVAILABLE, first state confirmed at once, one change record for a same-session change. Obey data-model.md `regime.trend_state`, `regime.vol_state`, `regime.trend_pending_count`, `regime.regime_start`, `regime.stale` and `regime_change` (one row)
+- [ ] T026 [US1] Regime rules and the confirmation replay in `src/strikelens/marketintel/measures/regime.py`: the trend and volatility rules of "Default limits", the VIX rule with the 756 window, SHORT_HISTORY, VIX_NOT_AVAILABLE, first state confirmed at once, one change record for a same-session change. Obey data-model.md `regime.trend_state`, `regime.vol_state`, `regime.trend_pending`, `regime.trend_pending_count`, `regime.regime_start`, `regime.stale` and `regime_change` (one row)
 - [ ] T027 [US1] Analysis job in `src/strikelens/marketintel/jobs/analysis.py`: catch-up of missing dates in order (FR-050a), the input fingerprint, no write for the same fingerprint, a new revision for a new one, the run record, short connections (plan KDP 5, 5a, 5b). Obey data-model.md `snapshot.revision`, `snapshot.input_fingerprint`, `snapshot.created_at`, `snapshot.source_as_of` and `intel_run.result`
 - [ ] T028 [US1] Commands `intel analyze` and `intel regime` in `src/strikelens/cli/intel.py` (contracts/cli.md)
 
@@ -139,7 +139,7 @@ counts (SC-004).
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Breadth measures in `src/strikelens/marketintel/measures/breadth.py`: point-in-time members, counts and left-out counts, the A-D line from stored net counts, percent above averages, new highs and lows over the previous 252 closes, coverage and the incomplete flag, survivorship warning. Obey data-model.md `breadth.coverage` (a ratio), `breadth.advancing`, `breadth.left_out_no_prev`, `breadth.net_advances`, `breadth.ad_line`, `breadth.left_out_52w` and `breadth.incomplete`
+- [ ] T032 [US2] Breadth measures in `src/strikelens/marketintel/measures/breadth.py`: point-in-time members, counts and left-out counts, the A-D line from stored net counts, percent above averages, new highs and lows over the previous 252 closes, coverage and the incomplete flag, survivorship warning. Obey data-model.md `breadth.coverage` (a ratio), `breadth.advancing`, `breadth.left_out_no_prev`, `breadth.net_advances`, `breadth.ad_line`, `breadth.left_out_52w`, `breadth.members`, `breadth.covered`, `breadth.left_out_20`, `breadth.left_out_50`, `breadth.left_out_200` and `breadth.incomplete`
 - [ ] T033 [US2] Add breadth to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`, and the command `intel coverage` in `src/strikelens/cli/intel.py`
 
 **Checkpoint**: User stories 1 and 2 work alone.
@@ -195,7 +195,7 @@ quadrants for sectors and industries.
 
 ### Implementation for User Story 4
 
-- [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
+- [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.periods_left_out`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
 - [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
 
 **Checkpoint**: Rotation ranks are in the snapshot and the brief.
@@ -225,7 +225,7 @@ events of TC-060 to TC-074.
 - [ ] T054 [P] [US5] Fed calendar file adapter in `src/strikelens/marketintel/adapters/fed_calendar_file.py`
 - [ ] T055 [P] [US5] Cboe VIX adapter in `src/strikelens/marketintel/adapters/cboe_vix.py` (contracts/source-ports.md, `SourceError` with the index code). Obey data-model.md `vix_value.index_code`
 - [ ] T056 [US5] Macro measures in `src/strikelens/marketintel/measures/macro.py`: as-of value with the release time in ET (decisions Q6), spreads, inversion state, carried yield, event status and the events window. Obey data-model.md `macro_view.inverted`, `macro_view.inverted_sessions`, `macro_view.below_zero_count`, `macro_event.kind`, `macro_event.status`, `macro_event.event_time_utc` and `macro_event.source`
-- [ ] T057 [US5] Source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py` (macro, Fed file and VIX parts, notices on failure; it fills the source-refresh step of T043), macro values and the VIX input of the regime in the analysis job, and the commands `intel sources refresh --macro --vix` and `intel macro calendar` in `src/strikelens/cli/intel.py`
+- [ ] T057 [US5] Source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py` (macro, Fed file and VIX parts, notices on failure; it fills the source-refresh step of T043), macro values and the VIX input of the regime in the analysis job, and the commands `intel sources refresh --macro --vix` and `intel macro calendar` in `src/strikelens/cli/intel.py`. The daily run sets data-model.md `snapshot.macro_point_in_time` to true when each macro value comes from a vintage
 
 **Checkpoint**: Macro data, the VIX feed and the events are in the snapshot, the brief and the
 calendar command. US5-AS7 and US5-AS8 (history build) are complete at US8.
@@ -273,7 +273,7 @@ inputs (SC-005, TC-103); the read API answers by date, revision and as-of time.
 
 ### Implementation for User Story 8
 
-- [ ] T064 [US8] History build in `src/strikelens/marketintel/jobs/history.py`: one code path with the daily run, member intervals with the company on each date, late-input counts with the next-open cutoff, writes in batches with holds of 5 s or less (decisions Q8, Q10), the warm-up of 252 sessions, the rebuild with a new configuration version
+- [ ] T064 [US8] History build in `src/strikelens/marketintel/jobs/history.py`: one code path with the daily run, member intervals with the company on each date, late-input counts with the next-open cutoff, writes in batches with holds of 5 s or less (decisions Q8, Q10), the warm-up of 252 sessions, the rebuild with a new configuration version. If a macro series has no vintages for a date, set the snapshot flag and the notice `MACRO_NOT_POINT_IN_TIME`, and leave the macro inputs out of the posture for that date (FR-027a). Obey data-model.md `snapshot.macro_point_in_time`
 - [ ] T065 [US8] Read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): all functions, latest revision or the one known at `known_at`, `usable_from` and `created_at`, aware datetimes only, typed store errors, short read-only opens
 - [ ] T066 [US8] Commands `intel history build` and `intel versions` in `src/strikelens/cli/intel.py`
 
@@ -304,7 +304,7 @@ percentiles and flags (TC-050 to TC-057).
 - [ ] T071 [P] [US7] Put/call file adapter in `src/strikelens/marketintel/adapters/putcall_file.py`: all rows or none, the line number of a bad row. Obey data-model.md `putcall_value.source`
 - [ ] T072 [US7] Sentiment measures in `src/strikelens/marketintel/measures/sentiment.py`: term structure with the 6-month fallback, equal values as contango, VIX percentile over 252, put/call MA and percentile, minimum history of 126, flags for the VIX and the put/call ratio. Obey data-model.md `sentiment_reading.term_state`, `sentiment_reading.vix_pct`, `sentiment_reading.pc_ma10`, `sentiment_reading.pc_pct` and `sentiment_reading.flags`
 - [ ] T073 [US7] Add the put/call part to the source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py`, sentiment to the analysis job and the history build, connect the stored term state to the posture input, and `intel sources refresh --putcall FILE` in `src/strikelens/cli/intel.py`
-- [ ] T074 [US7] [integration] Source failure (written after T073, because it needs the Cboe source of US5, the signals of US6 and the sentiment of US7) in the chain in `tests/integration/marketintel/test_source_failure.py`: TC-134 (features/schedule.feature)
+- [ ] T074 [US7] [integration] Source failure (written after T073, because it needs the Cboe source of US5, the signals of US6 and the sentiment of US7) in the chain in `tests/integration/marketintel/test_source_failure.py`: TC-134 (features/schedule.feature). Deviation from constitution IV "before or together with the code" (tasks advice PO-3): the case needs the results of US5, US6 and US7; TC-133 (spec 001 failure) and TC-135 (step time-out) cover the failure path earlier
 
 **Checkpoint**: All user stories work alone.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
@@ -317,7 +317,7 @@ the phase commit.
 - [ ] T075 [P] [integration] Full-size performance check in `tests/integration/marketintel/test_performance.py` (`@slow`): TC-111 (features/history.feature)
 - [ ] T076 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` case is bound
 - [ ] T077 [P] Coverage of `src/strikelens/marketintel/` is 80% or more; `ruff`, `ruff format --check` and `mypy --strict` pass
-- [ ] T078 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status
+- [ ] T078 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status, and record the spec 001 changes of T001 and T002 in `specs/001-market-data-platform/decisions.md`
 - [ ] T079 Constitution check on the code: no order path, "Not investment advice." on each brief and text output, Decimal for external values, source and `retrieved_at` on each stored external value, no secrets
 - [ ] T080 Run the `reviewer` subagent on the full spec 002 diff (in addition to the checkpoint reviews) and fix each blocker and major finding
 - [ ] T081 [P] Add the launchd agent example for `strikelens intel schedule run` with `KeepAlive` to `docs/` (quickstart Part B)

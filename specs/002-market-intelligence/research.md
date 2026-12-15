@@ -29,7 +29,8 @@ R7 to R10, with one new owner decision (O-3, put/call source).
   would change past returns after each new dividend (BA-8). One read for each symbol is about
   1,100 reads, not 2,500 × 1,100.
 - **Late inputs (SA-2)**: The history build reads "as known now". The daily run of D read "as
-  known at D". They differ for: a bar retrieved or revised after the close of D, a quarantine
+  known at D". They differ for: a bar retrieved or revised after the open of the next session (the `usable_from` time
+  of D; FR-049a, decisions Q10), a quarantine
   decision made after D, a split that became known after its ex-date. Filtering by
   `retrieved_at` is not possible for backfilled data (all of it was retrieved after D). So the
   history build counts these late inputs for each data date and records the notice
@@ -150,8 +151,7 @@ R7 to R10, with one new owner decision (O-3, put/call source).
   (`date,equity_pc_ratio`). The owner can convert the Cboe archive and add new values. No web
   scraping. The percentile uses the "short history" rule (FR-037a). Missing values do not stop
   any job (FR-037b).
-- **Owner decision O-3**: keep this (file import only), drop the put/call part of story 7, or
-  approve a daily-page adapter after a check of the Cboe terms of use.
+- **Owner decision O-3 (decided 2026-12-15)**: file import only (decisions.md O-3).
 
 ## R10. Fed meeting calendar
 
@@ -196,7 +196,8 @@ R7 to R10, with one new owner decision (O-3, put/call source).
   2,500 member reads + vector measures → a few minutes. Macro vintages: about 15 requests.
   Daily run: about 650 symbol reads of 260 sessions → under 1 minute.
 - **Check**: an integration test with a synthetic store of 600 symbols × 300 sessions must
-  finish the daily run in less than 60 seconds on the developer computer.
+  finish the daily run inside the SC-008 limit of 10 minutes; it reports a warning at 60
+  seconds or more (TC-111).
 
 ## R15. Store connections (SA-1)
 
