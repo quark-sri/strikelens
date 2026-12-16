@@ -112,6 +112,13 @@ ratio). It makes a daily market brief before the market opens."
   FR-021, FR-021a, FR-023, FR-027, FR-033, FR-036, FR-038, FR-039a, FR-049a, FR-055, FR-059,
   SC-006, US5-AS4, US6, the edge cases, Key Entities and "Default limits".
 
+### Session 2026-12-16 (owner request: local view)
+
+- Q: How does the owner see and check the results of each story by hand, before the spec 012
+  dashboard? → A: A thin, read-only local web view now (User Story 9, FR-061 to FR-067). It
+  has one page for each finished story and a page for the spec 001 market data. It only reads.
+  It runs no job. Spec 012 keeps alerts, schedules, job controls and the full dashboard.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Classify the market regime each day (Priority: P1)
@@ -407,6 +414,38 @@ with the same inputs, and that no answer uses data after its data date.
 7. **Given** a member whose ticker changed, or a ticker that another company uses now, **When**
    the history build runs, **Then** breadth uses the prices of the company that was the member
    on each date.
+
+---
+
+### User Story 9 - See the results in a local view (Priority: P1)
+
+The owner opens a local web view in a browser. The view shows the stored results of each
+finished story on its own page, with tables and charts: the market data of spec 001, the
+regime, breadth, rotation, macro and Fed dates, cross-asset signals and the risk posture,
+sentiment, the brief, and the recent job runs. The owner uses the view to check each story by
+hand. The view only reads. It does not run jobs and it does not change data.
+
+**Why this priority**: The owner checks each story by hand when it is finished (owner request
+2026-12-16). Each story phase adds its page, so the view grows with the feature.
+
+**Independent Test**: Fill a test store with one snapshot. Start the view. Open each page for
+the data date of the snapshot. Check that each number on the page is the stored value, and
+that the page shows the data date, the run ID, the configuration version and the notices.
+
+**Acceptance Scenarios**:
+
+1. **Given** a stored snapshot, **When** the owner opens a story page for its data date,
+   **Then** the page shows the stored values of that story, with the data date, the run ID, the
+   configuration version, the snapshot revision and the notices.
+2. **Given** no snapshot for the asked date, **When** the owner opens a story page, **Then** the
+   page shows "no snapshot for <date>" and the latest date that has a snapshot, and it does not
+   fail.
+3. **Given** a running job that holds the store, **When** the owner opens a page, **Then** the
+   page shows a "store busy, try again" message and does not wait for the job.
+4. **Given** any page, **When** the owner reads it, **Then** it ends with "Not investment
+   advice."
+5. **Given** the view, **When** the owner uses it, **Then** no store changes and no job or
+   source call starts.
 
 ---
 
@@ -713,6 +752,25 @@ feature.
 - **FR-060** (ubiquitous): Each job shall open the stores only for the time of one step, so that
   the spec 001 refresh, the analysis and other readers do not block each other.
 
+**Local view (User Story 9)**
+
+- **FR-061** (event-driven): When the owner starts the view, the system shall serve a local
+  read-only web view of the stored results.
+- **FR-062** (ubiquitous): The view shall read results only through the spec 002 read API and
+  the spec 001 read API. It shall not write to a store, run a job or call an external source.
+- **FR-063** (ubiquitous): The view shall have one page for each finished story (regime,
+  breadth, rotation, macro and Fed dates, cross-asset signals and posture, sentiment, brief),
+  a page for the spec 001 market data of a chosen symbol, and a page for the recent job runs.
+- **FR-064** (ubiquitous): Each page shall show, for the result that it shows, the data date,
+  the run ID, the configuration version, the snapshot revision and the notices, and it shall
+  end with "Not investment advice."
+- **FR-065** (unwanted behavior): If no snapshot exists for the asked date, then the page shall
+  show "no snapshot for <date>" and the latest date that has a snapshot.
+- **FR-066** (unwanted behavior): If a job holds the store when a page reads it, then the page
+  shall show "store busy, try again" and shall not wait for the job.
+- **FR-067** (ubiquitous): The view shall accept connections only from the local computer
+  (address 127.0.0.1) unless the configuration names another address.
+
 **Default limits**
 
 The configuration can change each value. Test cases use these defaults.
@@ -798,6 +856,8 @@ The configuration can change each value. Test cases use these defaults.
   spec 001 daily refresh ends.
 - **SC-009**: When one section has no data, the brief still appears on 100% of the tested days
   and names the missing section.
+- **SC-010**: For each finished story, 100% of the numbers that its page shows for a tested
+  data date match the values of the read API for that date.
 
 ## Assumptions
 
@@ -836,7 +896,8 @@ The configuration can change each value. Test cases use these defaults.
   and 010 use them (FR-035b).
 - A statistical or machine-learning regime model. Spec 008 can add one.
 - AI text in the brief. The AI research analyst (spec 007) can add AI comments later.
-- Alerts (Slack, email, Telegram), the web dashboard and the full job scheduler (spec 012).
+- Alerts (Slack, email, Telegram), job controls in a web page, the full dashboard and the full
+  job scheduler (spec 012). The read-only local view of User Story 9 is in scope.
 - Intraday breadth and intraday regime. All measures use daily bars.
 - Paid data sources (D1).
 - Industries with no industry ETF.

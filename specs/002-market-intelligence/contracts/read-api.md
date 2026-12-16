@@ -55,6 +55,9 @@ class CrossAssetSignal: ...       # fields of data-model.md "cross_asset_signal"
 class SentimentReading: ...       # fields of data-model.md "sentiment_reading"
 @dataclass(frozen=True)
 class MacroEvent: ...             # fields of data-model.md "macro_event"
+class Brief: ...                  # fields of data-model.md "brief" (local view)
+class BriefInfo: ...              # brief_day, version, data_date, written_at, late, stale
+class RunInfo: ...                # fields of data-model.md "intel_run"
 
 @dataclass(frozen=True)
 class MarketSnapshot:
@@ -104,6 +107,10 @@ def get_macro_value(series_id: str, *, as_of: datetime) -> MacroValue | None
 def get_macro_events(start: date, end: date, *, as_of: datetime | None = None) -> tuple[MacroEvent, ...]
 def list_config_versions() -> tuple[ConfigVersionInfo, ...]   # version, first and last data date, created_at
 def latest_data_date(**v) -> date | None
+# Local view (FR-061 to FR-066)
+def get_brief(brief_day: date, *, version: int | None = None) -> Brief | None   # None = latest version
+def list_briefs(start: date, end: date) -> tuple[BriefInfo, ...]   # brief_day, version, data_date, written_at, late, stale
+def list_runs(*, limit: int = 50, kind: str | None = None) -> tuple[RunInfo, ...]   # newest first; intel_run fields
 ```
 
 A one-date read uses `start == end`.

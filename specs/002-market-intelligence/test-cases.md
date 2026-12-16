@@ -57,13 +57,13 @@ proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
 
 | Layer | Cases | Share | Target | Test folder |
 |-------|-------|-------|--------|-------------|
-| unit | 70 | 57% | 50–80% | tests/unit/marketintel |
-| integration | 34 | 28% | 10–35% | tests/integration/marketintel |
+| unit | 74 | 57% | 50–80% | tests/unit/marketintel |
+| integration | 35 | 27% | 10–35% | tests/integration/marketintel |
 | api | 19 | 15% | 5–25% | tests/contract/marketintel (pytest-bdd) |
-| ui | 0 | 0% | 0–10% | n/a: no web UI |
-| manual (not counted) | 4 | — | — | quickstart.md Part B |
+| ui | 1 | 1% | 0–10% | tests/ui/marketintel (Streamlit AppTest) |
+| manual (not counted) | 5 | — | — | quickstart.md Part B |
 
-Total: 123 automated cases, 2 lint cases and 4 manual checks. All layers are inside their
+Total: 129 automated cases, 3 lint cases and 5 manual checks. All layers are inside their
 ranges. Unit cases that need sessions use `FakeCalendar`; the integration cases TC-085, TC-086
 and TC-132 use the real calendar.
 
@@ -84,6 +84,7 @@ and TC-132 use the real calendar.
 | [config.feature](./features/config.feature) | configuration | TC-140 to TC-145 |
 | [boundaries.feature](./features/boundaries.feature) | boundaries and ports | TC-150 to TC-154 |
 | [manual.feature](./features/manual.feature) | manual checks | TC-160 to TC-163 |
+| [view.feature](./features/view.feature) | US9 local view | TC-171 to TC-178 |
 
 ## Traceability
 
@@ -185,6 +186,14 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
 | SC-007 | TC-161 (manual) |
 | SC-008 | TC-111 (integration) |
 | SC-009 | TC-081 (unit), TC-134 (integration) |
+| FR-061 | TC-174 (unit) |
+| FR-062 | TC-176 (integration), TC-177 (lint) |
+| FR-063 | TC-175 (ui) |
+| FR-064 | TC-171 (unit), TC-175 (ui) |
+| FR-065 | TC-172 (unit) |
+| FR-066 | TC-173 (unit) |
+| FR-067 | TC-174 (unit) |
+| SC-010 | TC-175 (ui) |
 
 ## Requirements without enough cases
 
@@ -192,6 +201,17 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
   vote" has no effect with the default configuration. TC-064 checks the notice and the flag.
   The vote part needs a case when a configuration adds a macro input.
 - **SC-007**: needs the real 10-year history. Manual TC-161.
+
+## Local view (User Story 9, added 2026-12-16)
+
+- TC-175 is a ui scenario bound with pytest-bdd in `tests/ui/marketintel/`. Each story phase
+  binds the Examples row of its page when the page is built; the row of a page that is not
+  built yet is skipped with the name of its task. The
+  named state "full day" (builders.py) has one snapshot of 2026-03-10 with each result table,
+  one brief and two runs.
+- The ui cases run with `streamlit.testing.v1.AppTest` and the read APIs over temporary
+  stores. They do not open a browser.
+- TC-177 is a lint case (CI lint step, with TC-150).
 
 ## Open questions
 

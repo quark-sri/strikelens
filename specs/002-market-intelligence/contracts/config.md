@@ -18,6 +18,7 @@ version has no snapshots, the analysis first builds its history (FR-050a).
 ```yaml
 version: 1
 store: {path: data/marketintel.duckdb}
+view: {host: 127.0.0.1, port: 8502}       # local view (FR-067); does not change the version
 benchmark: SPY
 breadth_indexes: [SP500, NDX]          # R1000 allowed; shows the survivorship warning
 sectors: [XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY]

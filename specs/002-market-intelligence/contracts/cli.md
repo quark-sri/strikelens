@@ -69,6 +69,11 @@ analysis), then the brief. Each step has a time-out. A failed or timed-out step 
 `intel_run`, and the chain continues (FR-055 to FR-059). Prints the next job and its time.
 Stops cleanly on Ctrl-C: it ends the running step and closes the stores.
 
+### `strikelens intel view [--port N]`
+
+Starts the local read-only view (User Story 9, contracts/view.md) on `view.host` and
+`view.port` and prints its address. It runs until Ctrl-C. It opens no store as a writer.
+
 ### `strikelens intel versions`
 
 Prints each configuration version with its first and last data date (SA-9).

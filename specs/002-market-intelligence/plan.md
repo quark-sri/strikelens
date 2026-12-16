@@ -24,8 +24,9 @@ the results through one typed read API. The owner uses `strikelens intel ...` co
 
 **Primary Dependencies**: The spec 001 set (`httpx`, `duckdb`, `exchange_calendars` with
 `pandas`, `pydantic`, `pydantic-settings`, `PyYAML`, `structlog`, `typer`, `python-ulid`).
-`numpy` becomes a direct dependency (it is already present through `pandas`). No other new
-dependency. See [research.md R3](./research.md).
+`numpy` becomes a direct dependency (it is already present through `pandas`). The local view
+(User Story 9) adds `streamlit` and `plotly` (docs/TECH_NOTES.md "Execution & UX"). No other
+new dependency. See [research.md R3](./research.md).
 
 **Storage**: One local DuckDB file `data/marketintel.duckdb` (ignored by git), separate from
 the spec 001 file. Each job step opens a store and closes it at the end of the step (FR-060,
@@ -42,7 +43,7 @@ the fake reader in `tests/marketintel/fakes.py`, typed against the read API.
 
 **Target Platform**: The owner's local computer (macOS; Linux works too) (D5)
 
-**Project Type**: Python library with a command-line tool (single package `src/strikelens/`)
+**Project Type**: Python library with a command-line tool and a local read-only web view (single package `src/strikelens/`)
 
 **Performance Goals**: Daily analysis for the full universe in 10 minutes or less after the
 spec 001 refresh ends (SC-008); expected about 1 minute. History build for 10 years in about 30
@@ -147,6 +148,10 @@ src/strikelens/
     │   └── templates.py                  # fixed text templates
     ├── schedule_plan.py                  # pure: due and missed jobs from calendar + clock (R11)
     └── runtime.py                        # real step runner and Sleeper (decisions Q18)
+src/strikelens/view/                      # local read-only view (US9, contracts/view.md)
+├── app.py                                # Streamlit entry point and page menu
+├── data.py                               # reads through the read APIs, maps errors to messages
+└── pages/                                # one module per page: pure build() + thin render()
 src/strikelens/cli/
 ├── intel.py                              # `strikelens intel ...`
 └── intel_schedule.py                     # loop, time-outs, after-close chain incl. spec 001 refresh
@@ -213,6 +218,14 @@ same.
    check that gets `StoreBusyError` counts as "no snapshot yet" and does not retry. After the
    wait, the job reads, renders and writes in one store session with the busy retries. The history build writes in batches and holds the intel store for 5
    seconds or less each (decisions Q8).
+
+8. **Local view (User Story 9).** A read-only Streamlit app in `src/strikelens/view/`
+   (contracts/view.md). It reads only through the read APIs (FR-062), so it needs no new store
+   access path. Each page module has a pure `build()` that turns read API results into a page
+   model (unit tests) and a thin `render()` (Streamlit `AppTest` checks at the ui layer, plus a
+   manual check of each page in quickstart Part B). Each story phase ends with its page, so the
+   owner can check each story by hand (owner request 2026-12-16). `strikelens intel view` starts
+   it on 127.0.0.1.
 
 ## Complexity Tracking
 
