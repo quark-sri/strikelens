@@ -133,14 +133,14 @@ counts (SC-004).
 
 ### Tests for User Story 2 (write first, they must fail)
 
-- [ ] T029 [P] [US2] [unit] Breadth measures in `tests/unit/marketintel/test_breadth.py`: TC-020, TC-021, TC-022, TC-024, TC-025, TC-026, TC-027, TC-029 (features/breadth.feature)
-- [ ] T030 [P] [US2] [integration] A-D line with catch-up in `tests/integration/marketintel/test_breadth_store.py`: TC-023 (features/breadth.feature), TC-101 (features/history.feature)
-- [ ] T031 [P] [US2] [api] Bind the coverage command scenario of features/boundaries.feature in `tests/contract/marketintel/test_coverage_cli.py` with steps in `tests/contract/marketintel/steps/boundaries_steps.py`: TC-153
+- [X] T029 [P] [US2] [unit] Breadth measures in `tests/unit/marketintel/test_breadth.py`: TC-020, TC-021, TC-022, TC-024, TC-025, TC-026, TC-027, TC-029 (features/breadth.feature)
+- [X] T030 [P] [US2] [integration] A-D line with catch-up in `tests/integration/marketintel/test_breadth_store.py`: TC-023 (features/breadth.feature), TC-101 (features/history.feature)
+- [X] T031 [P] [US2] [api] Bind the coverage command scenario of features/boundaries.feature in `tests/contract/marketintel/test_coverage_cli.py` with steps in `tests/contract/marketintel/steps/boundaries_steps.py`: TC-153
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Breadth measures in `src/strikelens/marketintel/measures/breadth.py`: point-in-time members, counts and left-out counts, the A-D line from stored net counts, percent above averages, new highs and lows over the previous 252 closes, coverage and the incomplete flag, survivorship warning. Obey data-model.md `breadth.coverage` (a ratio), `breadth.advancing`, `breadth.left_out_no_prev`, `breadth.net_advances`, `breadth.ad_line`, `breadth.left_out_52w`, `breadth.members`, `breadth.covered`, `breadth.left_out_20`, `breadth.left_out_50`, `breadth.left_out_200` and `breadth.incomplete`
-- [ ] T033 [US2] Add breadth to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`, and the command `intel coverage` in `src/strikelens/cli/intel.py`
+- [X] T032 [US2] Breadth measures in `src/strikelens/marketintel/measures/breadth.py`: point-in-time members, counts and left-out counts, the A-D line from stored net counts, percent above averages, new highs and lows over the previous 252 closes, coverage and the incomplete flag, survivorship warning. Obey data-model.md `breadth.coverage` (a ratio), `breadth.advancing`, `breadth.left_out_no_prev`, `breadth.net_advances`, `breadth.ad_line`, `breadth.left_out_52w`, `breadth.members`, `breadth.covered`, `breadth.left_out_20`, `breadth.left_out_50`, `breadth.left_out_200` and `breadth.incomplete`
+- [X] T033 [US2] Add breadth to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`, and the command `intel coverage` in `src/strikelens/cli/intel.py`
 
 **Checkpoint**: User stories 1 and 2 work alone.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before

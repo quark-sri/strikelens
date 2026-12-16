@@ -26,6 +26,9 @@ def _build(cli: IntelCli, closes: list[Decimal]) -> None:
     """Write a spec 001 store with SPY closes on the sessions that end at LAST."""
     days = [s.day for s in XnysCalendar().sessions(date(2024, 1, 1), LAST)][-len(closes) :]
     cli.intel_data["regime"] = {"use_vix": False}
+    cli.intel_data[
+        "breadth_indexes"
+    ] = []  # these tests are about the regime; the store has no members
     cli.write_intel()
     spec001_store(cli.tmp, cli.clock, {"SPY": list(zip(days, closes, strict=True))})
 
@@ -124,3 +127,20 @@ def test_regime_reads_the_store_read_only(intel_cli: IntelCli) -> None:
     before = path.stat().st_mtime_ns
     intel_cli.run("intel regime --json")
     assert path.stat().st_mtime_ns == before
+
+
+def test_analyze_prints_the_breadth_status_when_an_index_has_no_members(
+    intel_cli: IntelCli,
+) -> None:
+    _build(intel_cli, _rising(WARM_UP_SESSIONS + 10))
+    intel_cli.intel_data["breadth_indexes"] = ["SP500"]  # the real reader gives no members
+    intel_cli.write_intel()
+    result = intel_cli.run("intel analyze")
+    assert "Section   breadth: not_available" in result.output
+    assert result.exit_code == 1  # partial
+
+
+def test_coverage_with_a_bad_index_is_a_usage_error(intel_cli: IntelCli) -> None:
+    _build(intel_cli, _rising(10))
+    result = intel_cli.run("intel coverage --index DAX")
+    assert result.exit_code == 64

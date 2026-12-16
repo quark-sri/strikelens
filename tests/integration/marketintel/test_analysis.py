@@ -35,8 +35,9 @@ ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")  # Crockford base32 (no I, L, O, 
 
 
 def _config() -> MarketIntelConfig:
-    """Defaults, with the VIX off so the regime needs no VIX data."""
-    return MarketIntelConfig(regime=RegimeConfig(use_vix=False))
+    """Defaults, with the VIX off so the regime needs no VIX data. No breadth index: these tests
+    are about the regime, and the fake reader has no members."""
+    return MarketIntelConfig(breadth_indexes=(), regime=RegimeConfig(use_vix=False))
 
 
 def _deps(reader: FakeMarketReader, path: Path, clock: FakeClock) -> AnalysisDeps:

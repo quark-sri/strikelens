@@ -27,10 +27,10 @@ Rules:
   that date (FR-012). The notices of the data date go to the regime and the snapshot (FR-006).
 - Short history. A data date inside the warm-up gives the result ``partial``, no regime (not
   available), the notice SHORT_HISTORY and NO snapshot.
-- Catch-up (FR-050a). The dates to analyze are each session after the latest snapshot of the
-  configuration version (or, when the version has no snapshot, each session after the warm-up)
-  up to the data date, in date order. The data date itself is always analyzed again, so a
-  re-run checks its fingerprint.
+- Catch-up (FR-050a, TC-023). The dates to analyze are each session after the warm-up up to the
+  data date that has NO snapshot of the configuration version (a hole in the middle is filled
+  too), in date order. One store query gives the stored snapshot dates. The data date itself
+  is always analyzed again, so a re-run checks its fingerprint.
 - Fingerprint (data-model.md ``snapshot.input_fingerprint``). A SHA-256 hash of: the benchmark
   close VALUES of the series up to the date (rounded to 6 decimals), the notice codes and dates,
   and, when the VIX is used, the VIX values of the percentile window of the date.
@@ -50,6 +50,38 @@ Rules:
   closes it at the end of the read. The intel store opens through ``deps.open_store`` for each
   write or read and closes at once. No connection stays open across a date.
 - Cancel. Call ``cancel.check()`` before each date when a token is given.
+
+Breadth (US2, FR-013 to FR-019):
+- For each snapshot date d and each index of ``config.breadth_indexes``, in config order:
+  ``measures.breadth.build_breadth_inputs`` (window: the last ``BREADTH_READ_SESSIONS`` calendar
+  sessions up to d) and ``breadth_measures``. The reads are batched (SC-008): for each index ONE
+  reader block gets the members of every date to analyze. Each ticker is read for each membership
+  RUN (see ``_BreadthBatch``): one ``load_closes`` call for each run end date, ending on that
+  date. The spec 001 API resolves a ticker on the end of the read, so the ticker has the company
+  that was the member during the run. Known limit: a ticker that changes company on the same
+  session where it stays a member is not seen (decisions.md Q27). A dateless stale notice counts
+  only for the read that ends on the last date of the run.
+- A-D line (FR-015, research R4): ``prev_ad_line`` = the sum of the stored ``net_advances`` of the
+  index over all EARLIER snapshot dates of the configuration version (the latest revision of each
+  date). The first snapshot date after the warm-up has ``prev_ad_line`` 0. A hole that is filled
+  later, or an earlier date with a new revision, changes the line of every later date. So the
+  job walks the stored dates in order with the running sum of the stored nets. The first date
+  whose stored ``ad_line - net_advances`` differs from the running sum, or the first hole, starts
+  the stale range: the job analyzes each later date up to the data date, in date order. A date
+  whose inputs and ``prev_ad_line`` are unchanged is skipped (same fingerprint); the others get
+  a new revision (FR-007b, TC-023).
+- Fingerprint: also hashes, for each index, the member symbols and their clean close values in
+  the read window (so late member bars give a new revision, FR-007b, TC-101), the notice codes
+  and ``prev_ad_line`` (so a stale line is corrected). A close notice (STALE_DATA,
+  QUARANTINED_GAP) with no dates is left out of the hash: it names the last session of one read,
+  and its effect is already in the close values.
+- Past date (FR-015). A run for a date before the latest stored snapshot date goes on up to the
+  latest stored date: the later stored dates are analyzed again in date order, so their A-D lines
+  are corrected in the same call. The run record keeps the asked date.
+- Snapshot: one ``breadth`` row for each index (data-model ``breadth``; ``notices`` as JSON).
+  ``sections["breadth"]``: ``incomplete`` when any index is incomplete, else ``ok``;
+  ``not_available`` when an index has no members.
+- Result: ``partial`` also when the breadth section is not ``ok``.
 """
 
 from __future__ import annotations
@@ -71,6 +103,7 @@ from strikelens.calendar.xnys import CALENDAR_START
 from strikelens.config.marketintel import MarketIntelConfig
 from strikelens.core.clock import Clock
 from strikelens.marketintel.domain import (
+    BreadthResult,
     Notice,
     NoticeCode,
     Reason,
@@ -80,6 +113,11 @@ from strikelens.marketintel.domain import (
     RunResult,
     RunTrigger,
 )
+from strikelens.marketintel.measures.breadth import (
+    BreadthInputs,
+    breadth_measures,
+    build_breadth_inputs,
+)
 from strikelens.marketintel.measures.regime import RawSession, classify_vol, replay, trend_rule
 from strikelens.marketintel.measures.stats import rolling_realized_vol, rolling_sma
 from strikelens.marketintel.ports import CancelToken, MarketReaderFactory
@@ -88,10 +126,18 @@ from strikelens.marketintel.store import repositories as repo
 from strikelens.marketintel.store.db import IntelStore
 from strikelens.marketintel.store.repositories import SnapshotKey
 
-__all__ = ["SERIES_FLOOR", "WARM_UP_SESSIONS", "AnalysisDeps", "AnalysisOutcome", "run_analysis"]
+__all__ = [
+    "BREADTH_READ_SESSIONS",
+    "SERIES_FLOOR",
+    "WARM_UP_SESSIONS",
+    "AnalysisDeps",
+    "AnalysisOutcome",
+    "run_analysis",
+]
 
 WARM_UP_SESSIONS = 252  # spec "Default limits", decisions Q3
 SERIES_FLOOR = date.fromisoformat(CALENDAR_START)  # the series starts at the first bar
+BREADTH_READ_SESSIONS = 300  # 253 available closes (252 previous + today) plus room for gaps
 
 _STALE_CODES = (NoticeCode.STALE_DATA, NoticeCode.QUARANTINED_GAP)
 _VIX_CODE = "VIX"
@@ -144,6 +190,8 @@ def _fingerprint(
     closes: NDArray[np.float64],
     notices: Sequence[Notice],
     vix_window: Sequence[float] | None,
+    breadth: Sequence[BreadthInputs] = (),
+    prev_ad_lines: Sequence[int] = (),
 ) -> str:
     """Hash the close values, the notice codes and dates and the VIX window (see the docstring)."""
     digest = hashlib.sha256()
@@ -152,6 +200,23 @@ def _fingerprint(
     digest.update(json.dumps(notice_part).encode())
     vix_part = None if vix_window is None else [repr(round(v, 6)) for v in vix_window]
     digest.update(json.dumps(vix_part).encode())
+    for inputs in breadth:
+        digest.update(inputs.index_code.encode())
+        for m in inputs.members:
+            digest.update(
+                json.dumps([m.symbol, m.close, m.prev_close, m.has_bars], default=repr).encode()
+            )
+            digest.update(np.round(m.history, 6).tobytes())
+        # A close notice with no dates names the last session of one read. It is left out, so a
+        # date that is analyzed again later (without that notice) keeps its fingerprint. The
+        # effect of the notice is in the close values.
+        codes = sorted(
+            (n.code.value, sorted(d.isoformat() for d in n.dates))
+            for n in inputs.notices
+            if n.dates or n.code not in _STALE_CODES
+        )
+        digest.update(json.dumps(codes).encode())
+    digest.update(json.dumps(list(prev_ad_lines)).encode())
     return digest.hexdigest()
 
 
@@ -320,6 +385,120 @@ def _regime_rows(
     return sections, results
 
 
+class _BreadthBatch:
+    """The breadth inputs of all dates to analyze, with few reads (SC-008).
+
+    For each index: ONE reader block gets the members of each date. A membership RUN is a
+    maximal sequence of dates to analyze where a ticker is a member and each date follows the
+    one before it in the calendar. A ticker that leaves and comes back, or a gap in the dates,
+    starts a new run. Each run is read with its end on the last date of the run. The runs that
+    end on the same date share ONE ``load_closes`` call. The spec 001 API resolves a ticker on the
+    end of the read, so the ticker has the company that was the member during the run. Each date
+    slices its window from the series of the run that holds it.
+
+    Known limit (decisions.md Q27): a ticker that changes company on the SAME session where it
+    stays a member (A leaves and B joins with the same ticker) is not seen. The grouped read
+    cannot tell it without the spec 001 security IDs.
+    """
+
+    def __init__(
+        self,
+        deps: AnalysisDeps,
+        sessions: Sequence[date],
+        todo: Sequence[int],
+        as_of: datetime,
+    ) -> None:
+        self.sessions = sessions
+        self.end = len(sessions) - 1
+        self.low = max(0, todo[0] + 1 - BREADTH_READ_SESSIONS)
+        self.members: dict[str, dict[int, tuple[tuple[str, ...], tuple[Notice, ...]]]] = {}
+        # index -> date position -> ticker -> the end of its run
+        self.run_end: dict[str, dict[int, dict[str, int]]] = {}
+        # index -> end of the runs -> ticker -> closes from ``low`` to that end
+        self.closes: dict[str, dict[int, dict[str, NDArray[np.float64]]]] = {}
+        self.group_notices: dict[str, dict[int, tuple[Notice, ...]]] = {}
+        self.as_of = as_of
+        for index in deps.config.breadth_indexes:
+            with deps.reader_factory() as reader:
+                found = {i: reader.get_index_members(index, sessions[i]) for i in todo}
+            self.members[index] = {
+                i: (tuple(r.symbols), tuple(Notice.from_marketdata(n) for n in r.notices))
+                for i, r in found.items()
+            }
+            runs: list[tuple[str, list[int]]] = []
+            open_runs: dict[str, list[int]] = {}
+            previous: int | None = None
+            for i in todo:  # ascending
+                follows = previous is not None and previous == i - 1
+                now: dict[str, list[int]] = {}
+                for symbol in {x.upper() for x in self.members[index][i][0]}:
+                    run = open_runs.get(symbol) if follows else None
+                    if run is None:
+                        run = []
+                        runs.append((symbol, run))
+                    run.append(i)
+                    now[symbol] = run
+                open_runs, previous = now, i
+            groups: dict[int, list[str]] = {}
+            self.run_end[index] = {i: {} for i in todo}
+            for symbol, run in runs:
+                groups.setdefault(run[-1], []).append(symbol)
+                for i in run:
+                    self.run_end[index][i][symbol] = run[-1]
+            self.closes[index] = {}
+            self.group_notices[index] = {}
+            for last, tickers in sorted(groups.items()):
+                series = load_closes(
+                    sorted(tickers),
+                    sessions[self.low : last + 1],
+                    factory=deps.reader_factory,
+                    as_of=as_of,
+                )
+                self.as_of = series.as_of
+                # A notice with no dates names the last session of the read: it counts only for
+                # a read that ends on the last session of all reads.
+                self.group_notices[index][last] = tuple(
+                    n
+                    for n in series.notices
+                    if n.dates or last == self.end or n.code not in _STALE_CODES
+                )
+                self.closes[index][last] = series.closes
+
+    def inputs(self, index: str, i: int) -> BreadthInputs:
+        symbols, member_notices = self.members[index][i]
+        start = max(self.low, i + 1 - BREADTH_READ_SESSIONS)
+        lo, hi = start - self.low, i + 1 - self.low
+        ends = self.run_end[index][i]
+        notices: list[Notice] = []
+        for last in sorted(set(ends.values())):
+            notices += [n for n in self.group_notices[index][last] if n not in notices]
+        return build_breadth_inputs(
+            index,
+            self.sessions[i],
+            symbols,
+            self.sessions[start : i + 1],
+            {s.upper(): self.closes[index][ends[s.upper()]][s.upper()][lo:hi] for s in symbols},
+            notices=notices,
+            member_notices=member_notices,
+            as_of=self.as_of,
+            last_read_session=self.sessions[self.end],
+        )
+
+
+def _breadth_rows(result: BreadthResult) -> dict[str, object]:
+    row = asdict(result)
+    row["notices"] = [n.to_json() for n in result.notices]
+    return row
+
+
+def _breadth_section(results: Sequence[BreadthResult]) -> str | None:
+    if not results:
+        return None
+    if any(r.members == 0 for r in results):
+        return "not_available"
+    return "incomplete" if any(r.incomplete for r in results) else "ok"
+
+
 def run_analysis(
     deps: AnalysisDeps,
     data_date: date | None = None,
@@ -383,12 +562,25 @@ def _analyze(
         return AnalysisOutcome(run_id, RunResult.MARKET_CLOSED, day, (), (), None, None, None)
 
     with deps.open_store() as store:
-        latest_row = store.one(
-            "SELECT max(data_date) FROM snapshot WHERE config_version = ?", [deps.config_version]
-        )
+        stored = repo.snapshot_dates(store, deps.config_version)
+        lines = {
+            index: repo.stored_ad_lines(store, deps.config_version, index)
+            for index in deps.config.breadth_indexes
+        }
         vix_rows = repo.vix_values(store, _VIX_CODE) if deps.config.regime.use_vix else []
-    latest: date | None = latest_row[0] if latest_row else None
-    vix = [(r["session_date"], float(r["close"])) for r in vix_rows if r["session_date"] <= day]
+    nets: dict[str, dict[date, int]] = {
+        index: {d: net for d, (net, _) in rows.items()} for index, rows in lines.items()
+    }
+    # A run for a past date goes on up to the latest stored date: the later lines may be stale.
+    latest_stored = max(stored, default=day) if deps.config.breadth_indexes else day
+    if latest_stored > day:
+        with deps.reader_factory() as reader:
+            all_sessions = [s.day for s in reader.sessions(SERIES_FLOOR, latest_stored)]
+    vix = [
+        (r["session_date"], float(r["close"]))
+        for r in vix_rows
+        if r["session_date"] <= max(day, latest_stored)
+    ]
 
     # One read of the benchmark bars. The series starts at the first stored bar.
     full = load_closes(
@@ -406,17 +598,50 @@ def _analyze(
     )
     sessions = series.sessions
     window = _Window(deps, series, vix)
-    end = len(sessions) - 1
+    position = {d: i for i, d in enumerate(sessions)}
+    stop = len(sessions) - 1  # the last date of the run: the data date or the latest stored date
+    end = position.get(day, -1)  # the data date
     first = window.first
     if first is None or end < first:
         return _short_history(run_id, day, len(window.valid))
 
-    raw = [window.raw(i) for i in range(first, end + 1)]
-    todo = [i for i in range(first, end + 1) if i == end or latest is None or sessions[i] > latest]
+    raw = [window.raw(i) for i in range(first, stop + 1)]
+    holes = [i for i in range(first, end + 1) if sessions[i] not in stored]
+    # The A-D line of a date is the sum of the nets before it. Walk the stored dates in order.
+    # A date whose stored line does not fit the running sum is stale, for example when an
+    # earlier date got a new revision. A hole changes the line of every later date. From the
+    # first stale date or hole, each later date is analyzed again; the fingerprint skips the
+    # dates that do not change.
+    after = holes[0] if holes else end
+    for stored_lines in lines.values():
+        running = 0
+        for d in sorted(stored_lines):
+            net, line = stored_lines[d]
+            at = position.get(d)
+            if at is not None and at > end:
+                break
+            if at is not None and at >= first and (line is None or line - net != running):
+                after = min(after, at)
+                break
+            running += net
+    if not deps.config.breadth_indexes:
+        after = end
+    hole_set = set(holes)
+    # Dates after the data date are only stored dates: they get a new revision when their line
+    # is stale now. No new snapshot is made for them.
+    todo = [
+        i
+        for i in range(first, stop + 1)
+        if i == end
+        or (i < end and (i in hole_set or i >= after))
+        or (i > end and bool(deps.config.breadth_indexes) and sessions[i] in stored)
+    ]
+    batch = _BreadthBatch(deps, sessions, todo, as_of) if deps.config.breadth_indexes else None
     written: list[SnapshotKey] = []
     skipped: list[date] = []
     final_regime: Regime | None = None
     final_change: RegimeChange | None = None
+    final_breadth: str | None = None
     confirm = deps.config.regime.confirm_sessions
     for i in todo:
         if cancel is not None:
@@ -431,10 +656,34 @@ def _analyze(
         if regime is not None:
             notices = (*regime.notices, *(n for n in notices if n not in regime.notices))
         vix_window = window.vix_window(session) if deps.config.regime.use_vix else None
+        breadth_inputs = (
+            [batch.inputs(index, i) for index in deps.config.breadth_indexes]
+            if batch is not None
+            else []
+        )
+        prev_lines = [
+            sum(v for d, v in nets[inputs.index_code].items() if d < session)
+            for inputs in breadth_inputs
+        ]
         fingerprint = _fingerprint(
-            closes=window.raw_closes[: i + 1], notices=notices, vix_window=vix_window
+            closes=window.raw_closes[: i + 1],
+            notices=notices,
+            vix_window=vix_window,
+            breadth=breadth_inputs,
+            prev_ad_lines=prev_lines,
         )
         with deps.open_store() as store:
+            breadth_results = [
+                breadth_measures(
+                    inputs,
+                    config=deps.config.breadth,
+                    prev_ad_line=prev,
+                )
+                for inputs, prev in zip(breadth_inputs, prev_lines, strict=True)
+            ]
+            section = _breadth_section(breadth_results)
+            if i == end:
+                final_breadth = section
             current = repo.latest_snapshot(store, session, deps.config_version)
             if current is not None and current["input_fingerprint"] == fingerprint:
                 skipped.append(session)
@@ -445,6 +694,9 @@ def _analyze(
                 repo.next_revision(store, session, deps.config_version),
             )
             sections, rows = _regime_rows(regime, change)
+            if section is not None:
+                sections["breadth"] = section
+                rows["breadth"] = [_breadth_rows(r) for r in breadth_results]
             repo.write_snapshot(
                 store,
                 key,
@@ -457,12 +709,14 @@ def _analyze(
                 results=rows,
             )
             written.append(key)
+            for result_row in breadth_results:
+                nets[result_row.index_code][session] = result_row.net_advances
 
     with deps.open_store() as store:
         latest_snap = repo.latest_snapshot(store, day, deps.config_version)
     if not written:
         outcome_result = RunResult.NO_CHANGE
-    elif final_regime is None or final_regime.stale:
+    elif final_regime is None or final_regime.stale or final_breadth not in (None, "ok"):
         outcome_result = RunResult.PARTIAL
     else:
         outcome_result = RunResult.OK

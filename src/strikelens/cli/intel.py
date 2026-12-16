@@ -6,13 +6,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, get_args
 
 import typer
 
-from strikelens.cli.context import AppContext, ExitCode, emit, fail, get_context
+from strikelens.cli.context import AppContext, ExitCode, echo_out, emit, fail, get_context
 from strikelens.config.marketdata import ConfigError
 from strikelens.config.marketintel import (
+    IndexCode,
     MarketIntelConfig,
     config_version,
     intel_config_path,
@@ -21,6 +22,7 @@ from strikelens.config.marketintel import (
 from strikelens.core.timeutil import format_eastern
 from strikelens.marketintel.domain import RunResult
 from strikelens.marketintel.jobs.analysis import AnalysisDeps, AnalysisOutcome, run_analysis
+from strikelens.marketintel.measures.breadth import coverage_by_year
 from strikelens.marketintel.ports import CancelToken
 from strikelens.marketintel.store import repositories as repo
 from strikelens.marketintel.store.db import (
@@ -306,3 +308,42 @@ def _report_regime(
     lines.append("Inputs")
     lines += [f"  {k}: {v}" for k, v in row["inputs"].items()]
     emit(as_json, data, lines)
+
+
+@intel_app.command("coverage")
+def coverage(
+    ctx: typer.Context,
+    index: Annotated[
+        str, typer.Option("--index", help="Index code: SP500, NDX or R1000.")
+    ] = "SP500",
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+) -> None:
+    """Print, for each year, the share of point-in-time members that have bars (research R5)."""
+    allowed = get_args(IndexCode)
+    if index not in allowed:
+        fail(ExitCode.USAGE, f"--index must be one of {', '.join(allowed)}, not {index!r}")
+    app = get_context(ctx)
+    this_year = app.clock.now().year
+    years = range(this_year - app.config().history.daily_years, this_year + 1)
+    rows = coverage_by_year(app.reader_factory(), index, list(years))
+    data = {
+        "index": index,
+        "years": [
+            {
+                "year": r.year,
+                "session": r.on,
+                "members": r.members,
+                "with_bars": r.with_bars,
+                "coverage": r.coverage,
+            }
+            for r in rows
+        ],
+    }
+    lines = [f"Coverage of {index}: year, session, members, with bars, share"]
+    lines += [
+        f"{r.year}  {r.on}  {r.members}  {r.with_bars}  {100 * r.coverage:.1f}%" for r in rows
+    ]
+    if as_json:
+        emit(True, data, [])
+    else:
+        echo_out(lines)

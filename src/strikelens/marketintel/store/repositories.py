@@ -256,6 +256,30 @@ def latest_snapshot(
     return rows[0] if rows else None
 
 
+def snapshot_dates(store: IntelStore, config_version: str) -> set[date]:
+    """The data dates that have at least one snapshot of the configuration version."""
+    rows = store.conn.execute(
+        "SELECT DISTINCT data_date FROM snapshot WHERE config_version = ?", [config_version]
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
+def stored_ad_lines(
+    store: IntelStore, config_version: str, index_code: str
+) -> dict[date, tuple[int, int | None]]:
+    """For each snapshot date of the version: the stored ``(net_advances, ad_line)`` of the index
+    from the latest revision of the date (FR-015). The A-D line before a date is the sum of the
+    nets of the earlier dates."""
+    rows = store.conn.execute(
+        "SELECT b.data_date, b.net_advances, b.ad_line FROM breadth b "
+        "WHERE b.config_version = ? AND b.index_code = ? "
+        "AND b.revision = (SELECT max(s.revision) FROM snapshot s "
+        "WHERE s.data_date = b.data_date AND s.config_version = b.config_version)",
+        [config_version, index_code],
+    ).fetchall()
+    return {r[0]: (int(r[1]), None if r[2] is None else int(r[2])) for r in rows}
+
+
 def find_snapshot_by_fingerprint(
     store: IntelStore, data_date: date, config_version: str, fingerprint: str
 ) -> dict[str, Any] | None:
