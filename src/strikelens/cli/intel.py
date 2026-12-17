@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import functools
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -32,6 +34,7 @@ from strikelens.marketintel.store.db import (
     open_with_retries,
 )
 from strikelens.marketintel.store.repositories import SnapshotKey
+from strikelens.view.server import resolve_address, run_server, start_command
 
 intel_app = typer.Typer(help="Market intelligence commands.", no_args_is_help=True)
 
@@ -347,3 +350,36 @@ def coverage(
         emit(True, data, [])
     else:
         echo_out(lines)
+
+
+@intel_app.command("view")
+def view(
+    ctx: typer.Context,
+    port: Annotated[
+        int | None, typer.Option("--port", help="The port of the view (1 to 65535).")
+    ] = None,
+) -> None:
+    """Start the local read-only view and print its address (FR-061, FR-067).
+
+    The command opens no store. The view opens the stores read-only, one read at a time.
+    """
+    app = get_context(ctx)
+    config = load_intel_config(app)
+    try:
+        host, number = resolve_address(config.view, port)
+    except ValueError as exc:
+        fail(ExitCode.CONFIG, str(exc))
+    address = f"http://{host}:{number}"
+    echo_out([f"Local view at {address}", "Press Ctrl-C to stop."])
+    launcher = app.view_launcher
+    if launcher is None:
+        # The child process reads the same configuration files.
+        env = {
+            **app.env,
+            "STRIKELENS_CONFIG": str(app.config_path),
+            "STRIKELENS_INTEL_CONFIG": str(intel_config_file(app)),
+        }
+        launcher = functools.partial(run_server, env={**os.environ, **env})
+    code = launcher(start_command(host, number))
+    if code != 0:
+        raise typer.Exit(code)

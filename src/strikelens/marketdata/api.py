@@ -28,6 +28,7 @@ from strikelens.marketdata.domain import (
     Notice,
     NoticeCode,
     Session,
+    StoreUnavailableError,
 )
 from strikelens.marketdata.ingest.backfill import last_closed_session as _last_closed
 from strikelens.marketdata.membership import (
@@ -53,6 +54,7 @@ __all__ = [
     "Notice",
     "NoticeCode",
     "Session",
+    "StoreUnavailableError",
     "get_corporate_actions",
     "get_daily_bars",
     "get_index_members",

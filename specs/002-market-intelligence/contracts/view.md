@@ -13,7 +13,7 @@ Each story phase adds its page. A page that is not built yet is not in the menu.
 
 | Page | Story | Shows |
 |------|-------|-------|
-| Market data | spec 001 | a symbol: daily closes (chart, split-adjusted), the last complete session, the spec 001 notices; the index members on a date |
+| Market data | spec 001 | a symbol: daily closes (chart, split-adjusted), the last complete session, the spec 001 notices |
 | Regime | US1 | confirmed trend and volatility state, pending state and count, regime start, inputs (close, averages, slope, volatility, percentiles, VIX); a chart of the benchmark close with the 50 and 200 averages and the regime as colored bands; the regime changes |
 | Breadth | US2 | for each index: members, covered, coverage, advancing, declining, net, A-D line chart, percent above 20/50/200, new highs and lows, left-out counts, incomplete flag |
 | Brief | US3 | the brief text of a day (latest version or a chosen version), its flags (late, stale) and the list of versions |

@@ -5,11 +5,12 @@
 - TC-078 (FR-011): no fixed session time outside ``calendar/``.
 - TC-150 (FR-001, FR-035b, FR-047): import rules of ``strikelens.marketintel``.
 - TC-151 (FR-054): no fixed session time in ``strikelens.marketintel``.
+- TC-177 (FR-062): import rules of ``strikelens.view``.
 - Package rules: no ``print(`` in ``src/``; no API key pattern in the repository files.
 
 Usage: ``python scripts/lint_rules.py [CHECK ...] [--root DIR]``. CHECK is one of the names in
 ``CHECKS`` (vendor_imports, session_times, package_rules, marketintel_imports,
-marketintel_session_times).
+marketintel_session_times, view_imports).
 With no check name, all checks run. Exit code 1 when a check finds a problem.
 """
 
@@ -45,6 +46,22 @@ INTEL_ALLOWED = (
     "strikelens.calendar",
     "strikelens.core",
 )
+# TC-177: the only strikelens modules that view code may import.
+VIEW_DIR = "strikelens/view/"
+VIEW_ALLOWED = (
+    "strikelens.marketintel.api",
+    "strikelens.marketintel.domain",
+    "strikelens.marketdata.api",
+    "strikelens.config",
+    "strikelens.core",
+    "strikelens.view",
+)
+VIEW_BANNED_MODULES = {"duckdb", "httpx", "requests"}
+VIEW_READ_APIS = ("strikelens.marketintel.api", "strikelens.marketdata.api")
+# Only these files import the read APIs. data.py reads. context.py builds the sources (wiring).
+VIEW_API_USERS = ("strikelens/view/data.py",)
+# Other view files may import this type from a read API.
+VIEW_API_TYPES = ("strikelens.marketdata.api.Notice",)
 # Regular session and early close in ET and in UTC (EST and EDT).
 QUOTED_TIME = r"""["'](0?9:30|16:00|4:00 ?PM|13:00|14:30|13:30|21:00|20:00|18:00|17:00)Z?["']"""
 SESSION_QUOTED = re.compile(QUOTED_TIME)
@@ -234,6 +251,39 @@ def check_marketintel_imports(root: Path) -> list[str]:
     return errors
 
 
+def is_under(name: str, prefix: str) -> bool:
+    return name == prefix or name.startswith(f"{prefix}.")
+
+
+def check_view_imports(root: Path) -> list[str]:
+    """TC-177: the view package imports only the read APIs, config, core and itself."""
+    errors: list[str] = []
+    for path in py_files(root):
+        rel = path.relative_to(root / "src").as_posix()
+        if not rel.startswith(VIEW_DIR):
+            continue
+        for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+            for module, full_names in imported_modules(node, rel):
+                where = f"{rel}:{node.lineno}"
+                if module.split(".")[0] in VIEW_BANNED_MODULES:
+                    errors.append(f"{where}: module '{module}' in the view")
+                for name in full_names:
+                    if name == "strikelens" or not name.startswith("strikelens."):
+                        continue
+                    if not any(is_under(name, a) for a in VIEW_ALLOWED):
+                        errors.append(
+                            f"{where}: import '{name}' is not on the allow-list "
+                            f"({', '.join(VIEW_ALLOWED)})"
+                        )
+                    elif (
+                        any(is_under(name, a) for a in VIEW_READ_APIS)
+                        and rel not in VIEW_API_USERS
+                        and name not in VIEW_API_TYPES
+                    ):
+                        errors.append(f"{where}: read API '{name}' (only {VIEW_API_USERS[0]} may)")
+    return errors
+
+
 def check_package_rules(root: Path) -> list[str]:
     errors: list[str] = []
     for path in py_files(root):
@@ -270,6 +320,7 @@ CHECKS = {
     "session_times": check_session_times,
     "marketintel_imports": check_marketintel_imports,
     "marketintel_session_times": check_marketintel_session_times,
+    "view_imports": check_view_imports,
     "package_rules": check_package_rules,
 }
 

@@ -25,6 +25,7 @@ from strikelens.marketdata.ports import TradingCalendar
 from strikelens.marketdata.store.db import Store, StoreLockedError
 from strikelens.marketintel.ports import MarketReaderFactory, Sleeper, StepRunner
 from strikelens.marketintel.runtime import RealSleeper, ThreadStepRunner
+from strikelens.view.server import ServerLauncher
 
 
 class ExitCode(IntEnum):
@@ -52,6 +53,8 @@ class AppContext:
     sleeper: Sleeper = field(default_factory=RealSleeper)
     step_runner: StepRunner = field(default_factory=ThreadStepRunner)
     max_checks: int | None = None
+    # The server launcher of ``intel view``. None: start the real server.
+    view_launcher: ServerLauncher | None = None
     _config: MarketDataConfig | None = None
 
     def config(self) -> MarketDataConfig:

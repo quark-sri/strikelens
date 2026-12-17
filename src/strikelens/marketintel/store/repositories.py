@@ -397,14 +397,24 @@ def latest_brief(store: IntelStore, brief_day: date) -> dict[str, Any] | None:
 
 
 def latest_snapshot_date(
-    store: IntelStore, config_version: str, *, at_or_before: date | None = None
+    store: IntelStore,
+    config_version: str,
+    *,
+    at_or_before: date | None = None,
+    known_at: datetime | None = None,
 ) -> date | None:
-    """The latest data date that has a snapshot of the configuration version."""
+    """The latest data date that has a snapshot of the configuration version.
+
+    With ``known_at``, only snapshots made at or before that time count.
+    """
     where = "config_version = ?"
     params: list[Any] = [config_version]
     if at_or_before is not None:
         where += " AND data_date <= ?"
         params.append(at_or_before)
+    if known_at is not None:
+        where += " AND created_at <= ?"
+        params.append(known_at)
     row = store.one(f"SELECT max(data_date) FROM snapshot WHERE {where}", params)
     return row[0] if row and row[0] is not None else None
 
@@ -427,3 +437,60 @@ def regime_changes(
         "data_date",
     )
     return rows
+
+
+# --- Reads for the read API -----------------------------------------------------------------
+
+_RANGE_TABLES = frozenset(_RESULT_TABLES) | {"snapshot"}
+
+
+def read_range(
+    store: IntelStore,
+    table: str,
+    config_version: str,
+    start: date,
+    end: date,
+    *,
+    known_at: datetime | None = None,
+    where: str = "true",
+    params: Sequence[Any] = (),
+    order: str = "data_date",
+) -> list[dict[str, Any]]:
+    """The rows of a result table (or ``snapshot``) from ``start`` to ``end``.
+
+    Each date uses its latest snapshot revision. With ``known_at``, a revision made after that
+    time does not count. ``where`` and ``params`` add own filters, for example an index code.
+    """
+    if table not in _RANGE_TABLES:
+        raise ValueError(f"not a result table: {table}")
+    revision_filter = ""
+    revision_params: list[Any] = []
+    if known_at is not None:
+        revision_filter = " AND s.created_at <= ?"
+        revision_params.append(known_at)
+    return _select(
+        store,
+        table,
+        f"{table}.config_version = ? AND {table}.data_date BETWEEN ? AND ? AND ({where}) "
+        f"AND {table}.revision = (SELECT max(s.revision) FROM snapshot s "
+        f"WHERE s.data_date = {table}.data_date AND s.config_version = {table}.config_version"
+        f"{revision_filter})",
+        [config_version, start, end, *params, *revision_params],
+        order,
+    )
+
+
+def list_runs(store: IntelStore, *, limit: int, kind: str | None = None) -> list[dict[str, Any]]:
+    """The newest runs first (by start time, then by run id), at most ``limit``."""
+    where = "true"
+    params: list[Any] = []
+    if kind is not None:
+        where = "kind = ?"
+        params.append(kind)
+    cols = _columns(store, "intel_run")
+    json_cols = _json_cols(store, "intel_run")
+    rows = store.query(
+        f"SELECT * FROM intel_run WHERE {where} ORDER BY started_at DESC, run_id DESC LIMIT ?",
+        [*params, limit],
+    )
+    return [_load(cols, r, json_cols) for r in rows]

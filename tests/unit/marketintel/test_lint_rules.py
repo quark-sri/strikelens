@@ -1,4 +1,4 @@
-"""Tests of the lint script for TC-150 and TC-151 (support tests)."""
+"""Tests of the lint script for TC-150, TC-151 and TC-177 (support tests)."""
 
 from __future__ import annotations
 
@@ -99,3 +99,55 @@ def test_other_time_values_pass(tmp_path: Path) -> None:
     code = "from datetime import time, timedelta\na = time(7, 15)\nb = timedelta(hours=2)\n"
     write(tmp_path, "strikelens/marketintel/a.py", code)
     assert lint.check_marketintel_session_times(tmp_path) == []
+
+
+# TC-177: import rules of the view package.
+def test_view_clean_tree_gives_no_message(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        "strikelens/view/data.py",
+        "from strikelens.marketintel.api import A\n"
+        "from strikelens.marketintel import api\n"
+        "from strikelens.marketdata.api import B\n"
+        "from strikelens.config.marketintel import C\n"
+        "from strikelens.core.clock import D\n"
+        "import streamlit\n",
+    )
+    write(
+        tmp_path,
+        "strikelens/view/pages/p.py",
+        "from strikelens.marketintel.domain import Regime\n"
+        "from strikelens.marketdata.api import Notice\n"
+        "from strikelens.view.data import X\n",
+    )
+    assert lint.check_view_imports(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("rel", "code"),
+    [
+        ("strikelens/view/data.py", "import duckdb\n"),
+        ("strikelens/view/data.py", "import httpx\n"),
+        ("strikelens/view/pages/p.py", "import requests\n"),
+        ("strikelens/view/data.py", "from strikelens.marketintel.store import S\n"),
+        ("strikelens/view/data.py", "from strikelens.marketintel import jobs\n"),
+        ("strikelens/view/data.py", "from strikelens.marketintel.adapters.x import A\n"),
+        ("strikelens/view/data.py", "from strikelens.marketdata.store import S\n"),
+        ("strikelens/view/data.py", "from strikelens.marketdata.ingest.refresh import r\n"),
+        ("strikelens/view/data.py", "from strikelens.cli import context\n"),
+        ("strikelens/view/pages/p.py", "from strikelens.marketintel.api import A\n"),
+        ("strikelens/view/pages/p.py", "from strikelens.marketintel import api\n"),
+        ("strikelens/view/pages/p.py", "from strikelens.marketdata.api import open_reader\n"),
+        ("strikelens/view/app.py", "import strikelens.marketdata.api\n"),
+    ],
+)
+def test_view_import_violation_is_found(tmp_path: Path, rel: str, code: str) -> None:
+    write(tmp_path, rel, code)
+    errors = lint.check_view_imports(tmp_path)
+    assert errors
+    assert all(e.startswith(rel) for e in errors)
+
+
+def test_view_check_ignores_other_packages(tmp_path: Path) -> None:
+    write(tmp_path, "strikelens/cli/x.py", "import duckdb\n")
+    assert lint.check_view_imports(tmp_path) == []

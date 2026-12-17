@@ -7,6 +7,7 @@ The ``FakeMarketReader`` functions are small and generic. Later tasks add more s
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -162,6 +163,7 @@ class IntelStoreBuilder:
         regime: bool = False,
         breadth: Sequence[str] = (),
         posture: str | None = None,
+        run_id: str | None = None,
     ) -> SnapshotKey:
         """Write one snapshot with its run and the optional result rows. Return its key."""
         key = SnapshotKey(data_date, config_version, revision)
@@ -170,7 +172,10 @@ class IntelStoreBuilder:
             self.clock.set(created_at)
         try:
             rid = self.run(
-                kind=RunKind.ANALYSIS, config_version=config_version, data_date=data_date
+                kind=RunKind.ANALYSIS,
+                config_version=config_version,
+                data_date=data_date,
+                run_id=run_id,
             )
             repo.insert_snapshot(
                 self.store,
@@ -303,3 +308,50 @@ def _breadth_row(index_code: str) -> dict[str, Any]:
         "incomplete": False,
         "notices": [],
     }
+
+
+FULL_DAY = date(2026, 3, 10)
+FULL_DAY_FIRST = date(2026, 1, 27)
+
+
+@dataclass(frozen=True)
+class FullDay:
+    """The two store files of the named state "full day" (features/view.feature)."""
+
+    marketdata_path: Path
+    intel_path: Path
+    sessions: tuple[date, ...]
+
+
+def build_full_day(tmp_path: Path, clock: FakeClock) -> FullDay:
+    """The named state "full day": bars of SPY for each session from 2026-01-27 to 2026-03-10,
+    and one snapshot of 2026-03-10 (revision 2, run ID "01JRUN", version "cfg1") with the
+    regime and the breadth of SP500 and NDX, and two runs.
+
+    The pages of the brief, rotation, macro, cross-asset and sentiment add their rows later.
+    """
+    days = tuple(s.day for s in XnysCalendar().sessions(FULL_DAY_FIRST, FULL_DAY))
+    closes = [Decimal("601.30") + Decimal("0.25") * i for i in range(len(days))]
+    marketdata_path = spec001_store(tmp_path, clock, {"SPY": list(zip(days, closes, strict=True))})
+    intel_path = tmp_path / "marketintel.duckdb"
+    store = IntelStore.open(intel_path, writer=True, clock=clock)
+    try:
+        builder = IntelStoreBuilder(store, clock)
+        builder.run(
+            config_version="cfg1",
+            data_date=date(2026, 3, 9),
+            result=RunResult.OK,
+            run_id="01JOLD",
+        )
+        builder.snapshot(
+            FULL_DAY,
+            "cfg1",
+            2,
+            sections={"regime": "ok", "breadth": "ok"},
+            regime=True,
+            breadth=("SP500", "NDX"),
+            run_id="01JRUN",
+        )
+    finally:
+        store.close()
+    return FullDay(marketdata_path, intel_path, days)

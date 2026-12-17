@@ -8,6 +8,7 @@ The defaults are the spec table "Default limits".
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 from collections.abc import Collection, Mapping
@@ -240,6 +241,30 @@ class SourcesConfig(_Model):
     cboe_vix: CboeVixConfig = CboeVixConfig()
 
 
+class ViewConfig(_Model):
+    """The local view (FR-067, decision Q31). It does not change the configuration version."""
+
+    host: str = "127.0.0.1"
+    port: int = 8502
+
+    @_field_validator("host")
+    @classmethod
+    def _host(cls, value: str) -> str:
+        if value != "localhost":
+            try:
+                ipaddress.ip_address(value)
+            except ValueError:
+                raise ValueError("must be an IPv4 address, an IPv6 address or localhost") from None
+        return value
+
+    @_field_validator("port")
+    @classmethod
+    def _port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("must be from 1 to 65535")
+        return value
+
+
 class MarketIntelConfig(_Model):
     version: Literal[1] = 1
     store: StoreConfig = StoreConfig()
@@ -261,6 +286,7 @@ class MarketIntelConfig(_Model):
     brief: BriefConfig = BriefConfig()
     schedule: ScheduleConfig = ScheduleConfig()
     sources: SourcesConfig = SourcesConfig()
+    view: ViewConfig = ViewConfig()
 
     @model_validator(mode="after")
     def _series_known(self) -> MarketIntelConfig:

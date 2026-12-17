@@ -168,6 +168,8 @@ FED_CHANGE = "fed-calendar"  # a row that changes the Fed calendar file, not mar
         pytest.param(_set("posture", "risk_on_total", 3), True, id="risk-on-3"),
         pytest.param(_set("brief", "minutes_before_open", 60), False, id="brief-minutes"),
         pytest.param(FED_CHANGE, False, id="fed-calendar-file"),
+        pytest.param(_set("view", "port", 9000), False, id="view-port"),
+        pytest.param(_set("view", "host", "0.0.0.0"), False, id="view-host"),
     ],
 )
 def test_only_result_fields_change_version(

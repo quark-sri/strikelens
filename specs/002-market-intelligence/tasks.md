@@ -162,18 +162,18 @@ built yet is skipped with the ID of its page task.
 
 ### Tests for User Story 9 (write first, they must fail)
 
-- [ ] T084 [US9] Test set-up for the view: add `streamlit` and `plotly` to `pyproject.toml`; create `tests/ui/marketintel/` (with `__init__.py` files, as the other test folders) and a `conftest.py` that keeps only `@ui` pytest-bdd items, and change `tests/contract/conftest.py` to keep only `@api` items (review TA-11); an AppTest fixture that gives the FakeClock to the app through the app context; the named state "full day" in `tests/marketintel/builders.py` (header of features/view.feature)
-- [ ] T085 [P] [US9] [unit] View reader and page models in `tests/unit/marketintel/test_view_models.py`: TC-171, TC-172, TC-173, TC-174, TC-179, TC-180, TC-187, TC-188 (features/view.feature). Rows of pages that are not built yet are skipped with their page task ID
-- [ ] T086 [P] [US9] [integration] No wait and no blocked writer in `tests/integration/marketintel/test_view_stores.py`: TC-184 (features/view.feature)
-- [ ] T087 [P] [US9] [ui] Bind the `@ui` scenarios of features/view.feature in `tests/ui/marketintel/test_view.py` with steps in `tests/ui/marketintel/steps/view_steps.py`: TC-175, TC-176, TC-182
-- [ ] T088 [P] [US9] [api] Bind the `@api` scenario of features/view.feature in `tests/contract/marketintel/test_view_cli.py` with steps in `tests/contract/marketintel/steps/view_steps.py`: TC-185
-- [ ] T089 [P] [US9] Lint TC-177 (view imports, only `view/data.py` imports the read APIs) in `scripts/lint_rules.py`, with its test in `tests/unit/marketintel/test_lint_rules.py`
+- [X] T084 [US9] Test set-up for the view: add `streamlit` and `plotly` to `pyproject.toml`; create `tests/ui/marketintel/` (with `__init__.py` files, as the other test folders) and a `conftest.py` that keeps only `@ui` pytest-bdd items, and change `tests/contract/conftest.py` to keep only `@api` items (review TA-11); an AppTest fixture that gives the FakeClock to the app through the app context; the named state "full day" in `tests/marketintel/builders.py` (header of features/view.feature)
+- [X] T085 [P] [US9] [unit] View reader and page models in `tests/unit/marketintel/test_view_models.py`: TC-171, TC-172, TC-173, TC-174, TC-179, TC-180, TC-187, TC-188 (features/view.feature). Rows of pages that are not built yet are skipped with their page task ID
+- [X] T086 [P] [US9] [integration] No wait and no blocked writer in `tests/integration/marketintel/test_view_stores.py`: TC-184 (features/view.feature)
+- [X] T087 [P] [US9] [ui] Bind the `@ui` scenarios of features/view.feature in `tests/ui/marketintel/test_view.py` with steps in `tests/ui/marketintel/steps/view_steps.py`: TC-175, TC-176, TC-182
+- [X] T088 [P] [US9] [api] Bind the `@api` scenario of features/view.feature in `tests/contract/marketintel/test_view_cli.py` with steps in `tests/contract/marketintel/steps/view_steps.py`: TC-185
+- [X] T089 [P] [US9] Lint TC-177 (view imports, only `view/data.py` imports the read APIs) in `scripts/lint_rules.py`, with its test in `tests/unit/marketintel/test_lint_rules.py`
 
 ### Implementation for User Story 9
 
-- [ ] T090 [US9] First part of the read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): `latest_data_date`, `get_snapshot`, `get_regime`, `get_regime_history`, `get_regime_changes`, `get_breadth`, `list_runs`, with the `**v` arguments and `busy_retry_seconds` (rule 7, decisions Q24). T065 adds the other functions
-- [ ] T091 [US9] The `view:` section (host, port; decisions Q31) in `src/strikelens/config/marketintel.py` and `config/schema/marketintel.schema.json`, out of the configuration version; `src/strikelens/view/server.py` (start command); the command `intel view [--port N]` in `src/strikelens/cli/intel.py` (contracts/cli.md)
-- [ ] T092 [US9] `src/strikelens/view/data.py` (the one reader: no busy retries, spec 001 only inside `open_reader()`, the messages of rules 3 and 4, decisions Q22 to Q24 and Q28), `src/strikelens/view/app.py` (menu of the built pages), and the pages Market data, Regime, Breadth and Runs in `src/strikelens/view/pages/` (`build()` and `render()`; rules 1, 2, 5, 6 and 12)
+- [X] T090 [US9] First part of the read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): `latest_data_date`, `get_snapshot`, `get_regime`, `get_regime_history`, `get_regime_changes`, `get_breadth`, `list_runs`, with the `**v` arguments and `busy_retry_seconds` (rule 7, decisions Q24). T065 adds the other functions
+- [X] T091 [US9] The `view:` section (host, port; decisions Q31) in `src/strikelens/config/marketintel.py` and `config/schema/marketintel.schema.json`, out of the configuration version; `src/strikelens/view/server.py` (start command); the command `intel view [--port N]` in `src/strikelens/cli/intel.py` (contracts/cli.md)
+- [X] T092 [US9] `src/strikelens/view/data.py` (the one reader: no busy retries, spec 001 only inside `open_reader()`, the messages of rules 3 and 4, decisions Q22 to Q24 and Q28), `src/strikelens/view/app.py` (menu of the built pages), and the pages Market data, Regime, Breadth and Runs in `src/strikelens/view/pages/` (`build()` and `render()`; rules 1, 2, 5, 6 and 12)
 
 **Checkpoint**: The owner can open the view and check US1 and US2 by hand (quickstart Part B
 step 9). Run the `reviewer` subagent on the phase diff and fix each blocker and major finding
@@ -205,7 +205,7 @@ its brief time (SC-001, TC-132).
 - [ ] T042 [P] [US3] Schedule plan in `src/strikelens/marketintel/schedule_plan.py`: due and missed jobs since the last completed job, times from the calendar (DST, early close)
 - [ ] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh, registered here as an empty step that T057 fills → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
 - [ ] T044 [US3] Commands `intel brief write`, `intel brief show` and `intel schedule run` in `src/strikelens/cli/intel.py`
-- [ ] T093 [US3] [unit] Brief page: `get_brief` and `list_briefs` in `src/strikelens/marketintel/api.py`, the Brief page in `src/strikelens/view/pages/brief.py` (rule 10, decisions Q29), its test TC-181 in `tests/unit/marketintel/test_view_brief.py`, and the Brief rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
+- [ ] T093 [US3] [unit] Brief page: `get_brief` and `list_briefs` in `src/strikelens/marketintel/api.py`, the Brief page in `src/strikelens/view/pages/brief.py` (rule 10, decisions Q29), its test TC-181 in `tests/unit/marketintel/test_view_brief.py`, and the Brief rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the brief rows to `build_full_day` and the "brief page with version 1" part of the TC-176 step
 
 **Checkpoint**: All P1 stories work. The owner gets a brief each session day. US3-AS9 (a
 failed source) is complete at US7 (TC-134).
@@ -231,7 +231,7 @@ quadrants for sectors and industries.
 
 - [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.periods_left_out`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
 - [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
-- [ ] T094 [US4] Rotation page: `get_rotation` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/rotation.py`, and the Rotation rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
+- [ ] T094 [US4] Rotation page: `get_rotation` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/rotation.py`, and the Rotation rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the sector ETF bars and rotation rows to `build_full_day`
 
 **Checkpoint**: Rotation ranks are in the snapshot and the brief.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before

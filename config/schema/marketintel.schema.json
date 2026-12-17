@@ -588,6 +588,24 @@
       },
       "title": "TimeoutConfig",
       "type": "object"
+    },
+    "ViewConfig": {
+      "additionalProperties": false,
+      "description": "The local view (FR-067, decision Q31). It does not change the configuration version.",
+      "properties": {
+        "host": {
+          "default": "127.0.0.1",
+          "title": "Host",
+          "type": "string"
+        },
+        "port": {
+          "default": 8502,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "title": "ViewConfig",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -856,6 +874,13 @@
       "default": 1,
       "title": "Version",
       "type": "integer"
+    },
+    "view": {
+      "$ref": "#/$defs/ViewConfig",
+      "default": {
+        "host": "127.0.0.1",
+        "port": 8502
+      }
     }
   },
   "title": "MarketIntelConfig",
