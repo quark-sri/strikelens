@@ -231,7 +231,7 @@ quadrants for sectors and industries.
 
 - [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.periods_left_out`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
 - [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
-- [ ] T094 [US4] Rotation page: `get_rotation` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/rotation.py`, and the Rotation rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the sector ETF bars and rotation rows to `build_full_day`
+- [ ] T094 [US4] Rotation page: `get_rotation` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/rotation.py`, and the Rotation rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the sector ETF bars and rotation rows to `build_full_day`; store the rotation notices with their section and make `RotationRank` nullable fields Optional (Phase 4b review m4, m6)
 
 **Checkpoint**: Rotation ranks are in the snapshot and the brief.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
@@ -354,6 +354,7 @@ the phase commit.
 
 - [ ] T075 [P] [integration] Full-size performance check in `tests/integration/marketintel/test_performance.py` (`@slow`): TC-111 (features/history.feature)
 - [ ] T076 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` and `@ui` scenario is bound (checked for each scenario)
+- [ ] T099 [P] Notices of each section (Phase 4b review m6, decisions Q26): when US4 to US7 write notices with no symbol, keep each notice with its section, so `_regime_notices` in `src/strikelens/marketintel/api.py` and each page show only their own notices; a support test with a symbol-less notice of another section
 - [ ] T098 [P] View final check: the built-page list holds all nine pages, and no row of TC-171, TC-175 or TC-180 is skipped (a test in `tests/ui/marketintel/test_view.py` that fails on any skip)
 - [ ] T077 [P] Coverage of `src/strikelens/marketintel/` is 80% or more; `ruff`, `ruff format --check` and `mypy --strict` pass
 - [ ] T078 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status, and record the spec 001 changes of T001 and T002 in `specs/001-market-data-platform/decisions.md`

@@ -54,6 +54,8 @@ Each story phase adds its page. A page that is not built yet is not in the menu.
    - Spec 001 store missing (the file does not exist): `no market data store yet: run
      "strikelens data backfill"`.
    - After an error, the page makes no other read and shows no tables and no traceback.
+   - Exception (decisions Q33): on the Regime page, a spec 001 error removes only the close
+     series of the chart and adds `closes of <benchmark> not shown: <message>`.
 5. Each page ends with `Not investment advice.`
 6. Numbers (SC-010, decisions Q25): a shown number equals the read API value after the
    rounding of contracts/brief.md. A DECIMAL value of an external source is shown as stored.
