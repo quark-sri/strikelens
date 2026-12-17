@@ -11,7 +11,6 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import accumulate
 from pathlib import Path
-from time import perf_counter
 from typing import Any
 
 import pytest
@@ -212,13 +211,11 @@ def test_a_long_catch_up_reads_the_bars_in_a_few_calls(
     deps = _deps(fake_reader, intel_store_path, clock)
     before = len(fake_reader.bar_requests)
 
-    started = perf_counter()
     outcome = run_analysis(deps, DAY_09)
-    elapsed = perf_counter() - started
 
     assert len(outcome.written) == dates
     assert len(fake_reader.bar_requests) - before <= 2  # the benchmark and one index
-    assert elapsed < 20  # a few seconds; the bound leaves room for a slow machine
+    # No wall-clock bound here: it fails on slow CI runners. TC-111 (@slow, T075) checks the time.
 
 
 def _latest_breadth(path: Path, clock: FakeClock, version: str, day: date) -> dict[str, Any]:
