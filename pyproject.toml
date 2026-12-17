@@ -1,7 +1,7 @@
 [project]
 name = "strikelens"
 version = "0.1.0"
-description = "StrikeLens: personal US stock and options research. Spec 001: market data platform."
+description = "StrikeLens: personal US stock and options research. Spec 001: market data platform. Spec 002: market intelligence."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,7 +13,10 @@ dependencies = [
     "python-ulid>=2.7",
     "pyyaml>=6.0",
     "structlog>=24.4",
+    "numpy>=1.26",
     "typer>=0.12",
+    "streamlit>=1.68.0",
+    "plotly>=7.2.0",
 ]
 
 [project.scripts]
@@ -65,17 +68,17 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 strict = true
 python_version = "3.12"
 mypy_path = "src"
-files = ["src", "tests/fakes.py"]
+files = ["src", "tests/fakes.py", "tests/marketintel/fakes.py"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["exchange_calendars.*", "pandas.*", "respx.*"]
+module = ["exchange_calendars.*", "pandas.*", "plotly.*", "respx.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers -ra --cov=strikelens --cov-report=term-missing:skip-covered --cov-fail-under=80"
-bdd_features_base_dir = "specs/001-market-data-platform/features"
+bdd_features_base_dir = "specs"
 markers = [
     "tc(case_id): the test case ID in specs/*/features (TC-NNN, or 'support')",
     "req(*ids): the requirement IDs that the case covers",
@@ -100,6 +103,18 @@ markers = [
     "area_membership: features/membership.feature",
     "area_status: features/status.feature",
     "area_intraday: features/intraday.feature",
+    "area_regime: 002 features/regime.feature",
+    "area_breadth: 002 features/breadth.feature",
+    "area_rotation: 002 features/rotation.feature",
+    "area_crossasset_posture: 002 features/crossasset_posture.feature",
+    "area_posture: 002 features/crossasset_posture.feature",
+    "area_sentiment: 002 features/sentiment.feature",
+    "area_macro: 002 features/macro.feature",
+    "area_brief: 002 features/brief.feature",
+    "area_history: 002 features/history.feature",
+    "area_schedule: 002 features/schedule.feature",
+    "area_boundaries: 002 features/boundaries.feature",
+    "area_view: 002 features/view.feature",
 ]
 filterwarnings = ["error::pytest.PytestUnknownMarkWarning"]
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -18,9 +19,13 @@ from strikelens.cli.wiring import Sources, calendar_for, real_sources
 from strikelens.config.marketdata import ConfigError, MarketDataConfig, load_config
 from strikelens.core.clock import Clock, SystemClock
 from strikelens.core.logging import configure_logging
+from strikelens.marketdata.api import open_reader
 from strikelens.marketdata.domain import StoreUnavailableError
 from strikelens.marketdata.ports import TradingCalendar
 from strikelens.marketdata.store.db import Store, StoreLockedError
+from strikelens.marketintel.ports import MarketReaderFactory, Sleeper, StepRunner
+from strikelens.marketintel.runtime import RealSleeper, ThreadStepRunner
+from strikelens.view.server import ServerLauncher
 
 
 class ExitCode(IntEnum):
@@ -43,6 +48,13 @@ class AppContext:
     # Tests set these to fakes through ``context_hook``.
     calendar: TradingCalendar | None = None
     sources_factory: Callable[[AppContext], Sources] | None = None
+    # Spec 002 (intel commands). Tests give fakes. ``max_checks`` stops the schedule loop.
+    intel_config_file: Path | None = None
+    sleeper: Sleeper = field(default_factory=RealSleeper)
+    step_runner: StepRunner = field(default_factory=ThreadStepRunner)
+    max_checks: int | None = None
+    # The server launcher of ``intel view``. None: start the real server.
+    view_launcher: ServerLauncher | None = None
     _config: MarketDataConfig | None = None
 
     def config(self) -> MarketDataConfig:
@@ -68,6 +80,10 @@ class AppContext:
             return real_sources(self.config(), dict(self.env), self.clock, self.get_calendar())
         except ConfigError as exc:
             fail(ExitCode.CONFIG, f"configuration error: {exc}")
+
+    def reader_factory(self) -> MarketReaderFactory:
+        """A factory of spec 001 readers. It uses the CLI configuration and the context clock."""
+        return functools.partial(open_reader, Path(self.config().store.path), clock=self.clock)
 
     @contextmanager
     def writer_store(self) -> Iterator[Store]:
@@ -120,3 +136,8 @@ def emit(as_json: bool, data: Mapping[str, Any], lines: Iterable[str]) -> None:
         typer.echo(json.dumps(data, default=str, sort_keys=True, indent=2))
     else:
         typer.echo(render_text(lines), nl=False)
+
+
+def echo_out(lines: Iterable[str]) -> None:
+    """Print a text report. The last line is the disclaimer."""
+    typer.echo(render_text(lines), nl=False)

@@ -6,9 +6,11 @@ import inspect
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 import respx
+import yaml
 from pytest_bdd import given, parsers, then, when
 
 from strikelens.calendar.xnys import XnysCalendar
@@ -502,3 +504,38 @@ def _results(read: ReadWorld) -> None:
 @then("no HTTP request was made")
 def _no_http(http: respx.MockRouter) -> None:
     assert http.calls.call_count == 0
+
+
+# TC-198 (FR-032c): a short reader for one block of work.
+
+
+@given(parsers.parse('a store file on disk with daily bars of {ticker} from "{start}" to "{end}"'))
+def _file_bars(read: ReadWorld, ticker: str, start: str, end: str) -> None:
+    _bars(read, ticker, start, end)
+
+
+@when(parsers.parse("I read the daily bars of {ticker} inside an open_reader block on that file"))
+def _read_open_reader(
+    read: ReadWorld,
+    ticker: str,
+    config_dict: dict[str, object],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = read.reader.store
+    data = dict(config_dict)
+    data["store"] = {"path": str(store.path)}
+    config_file = tmp_path / "marketdata.yaml"
+    config_file.write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setenv("STRIKELENS_CONFIG", str(config_file))
+    store.close()  # the writer of the fixture; a second close is safe
+    with api.open_reader(store.path, clock=read.clock):
+        read.result = api.get_daily_bars(
+            [ticker], date(2026, 3, 2), date(2026, 3, 6), adjustment="raw"
+        )
+
+
+@then("after the block a writer can open the store file")
+def _writer_after_block(read: ReadWorld) -> None:
+    writer = Store.open(read.reader.store.path, writer=True, clock=read.clock)
+    writer.close()

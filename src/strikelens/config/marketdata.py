@@ -16,18 +16,10 @@ from typing import Annotated, Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from strikelens.core.errors import ConfigError as ConfigError  # re-export for spec 001
+
 IndexCode = Literal["SP500", "NDX", "R1000"]
 Percent = Annotated[float, Field(gt=0)]
-
-
-class ConfigError(Exception):
-    """A configuration value is not valid. The CLI exits with code 3."""
-
-    def __init__(self, source: Path | str, field: str, reason: str) -> None:
-        self.source = str(source)
-        self.field = field
-        self.reason = reason
-        super().__init__(f"{self.source}: {field}: {reason}")
 
 
 class _Model(BaseModel):

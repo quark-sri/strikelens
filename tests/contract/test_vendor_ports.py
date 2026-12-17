@@ -6,4 +6,4 @@ from pytest_bdd import scenarios
 
 from tests.contract.steps.adapters_steps import *  # noqa: F403
 
-scenarios("adapters.feature")
+scenarios("001-market-data-platform/features/adapters.feature")

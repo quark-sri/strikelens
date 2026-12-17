@@ -1,0 +1,13 @@
+# Fed meeting calendar (specs/002-market-intelligence/contracts/config.md).
+# Copy to config/fed_calendar.yaml and edit. This file is data: it does not change the
+# configuration version. end must be on or after start. Times are Eastern time.
+# Add an unscheduled meeting with scheduled: false (FR-031a).
+meetings:
+  - {start: 2026-01-27, end: 2026-01-28, statement_time: "14:00", scheduled: true}
+  - {start: 2026-03-17, end: 2026-03-18, statement_time: "14:00", scheduled: true}
+  - {start: 2026-04-28, end: 2026-04-29, statement_time: "14:00", scheduled: true}
+  - {start: 2026-06-16, end: 2026-06-17, statement_time: "14:00", scheduled: true}
+  - {start: 2026-07-28, end: 2026-07-29, statement_time: "14:00", scheduled: true}
+  - {start: 2026-09-15, end: 2026-09-16, statement_time: "14:00", scheduled: true}
+  - {start: 2026-10-27, end: 2026-10-28, statement_time: "14:00", scheduled: true}
+  - {start: 2026-12-08, end: 2026-12-09, statement_time: "14:00", scheduled: true}

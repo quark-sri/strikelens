@@ -20,7 +20,7 @@ layers:
     meaning: "Tests through a public interface of the feature: the Python read API, the CLI commands, HTTP endpoints, the configuration contract, vendor port contracts."
     test_dir: "tests/contract"
   ui:
-    meaning: "Tests through the web dashboard (spec 012 and later). Use n/a for a feature with no user interface."
+    meaning: "Tests through a user interface of the feature, in the process: the local read-only view (spec 002 and later, Streamlit AppTest, no browser) and the web dashboard (spec 012 and later). Use n/a for a feature with no user interface."
     test_dir: "tests/ui"
 
 # A test case that needs a real external service is not automated (constitution IV).

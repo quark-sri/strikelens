@@ -57,7 +57,7 @@ It uses walk-forward tests, the deflated Sharpe ratio and results for each regim
 | 009 | backtesting-research-lab | Quant | Realistic simulation, walk-forward tests, Monte Carlo, controls against overfitting, a record of each experiment |
 | 010 | portfolio-risk-management | Risk | Position size, portfolio construction, exposure limits, VaR and CVaR, stress tests, PDT rule, wash sales |
 | 011 | paper-trading-execution | Execution | Paper trading for stocks, order life cycle, reconciliation, execution quality, stop command |
-| 012 | dashboard-alerts-operations | Experience | Web dashboard, alerts, schedules, reports, health monitoring |
+| 012 | dashboard-alerts-operations | Experience | Full web dashboard, job controls, alerts, schedules, reports, health monitoring. A read-only local view starts in spec 002 (US9); each later spec adds its page |
 
 The specification for each row goes in `specs/NNN-name/spec.md`.
 

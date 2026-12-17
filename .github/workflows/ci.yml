@@ -23,10 +23,14 @@ jobs:
           uv run ruff format --check .
       - name: Types
         run: uv run mypy
-      - name: Lint cases (TC-057, TC-078) and package rules
+      - name: Lint cases (TC-057, TC-078, TC-150, TC-151) and package rules
         run: uv run python scripts/lint_rules.py
-      - name: Traceability of the test cases
-        run: uv run python scripts/check_traceability.py
+      - name: Traceability of the test cases (spec 001)
+        run: uv run python scripts/check_traceability.py --spec 001
+      # Until spec 002 tasks are done (T080).
+      - name: Traceability of the test cases (spec 002)
+        continue-on-error: true
+        run: uv run python scripts/check_traceability.py --spec 002
       - name: Configuration schema is up to date
         run: uv run python -m strikelens.config.schema_export --check
       - name: Tests (pull request)

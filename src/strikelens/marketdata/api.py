@@ -10,6 +10,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from strikelens.config.marketdata import UniverseConfig
@@ -27,6 +28,7 @@ from strikelens.marketdata.domain import (
     Notice,
     NoticeCode,
     Session,
+    StoreUnavailableError,
 )
 from strikelens.marketdata.ingest.backfill import last_closed_session as _last_closed
 from strikelens.marketdata.membership import (
@@ -40,9 +42,19 @@ from strikelens.marketdata.store.db import Store
 from strikelens.marketdata.store.repositories import Repository, from_json
 
 __all__ = [
+    "Action",
+    "ActionsResult",
     "Adjustment",
+    "Bar",
+    "BarsResult",
     "CalendarReader",
+    "InvalidRequestError",
     "MarketDataReader",
+    "MembersResult",
+    "Notice",
+    "NoticeCode",
+    "Session",
+    "StoreUnavailableError",
     "get_corporate_actions",
     "get_daily_bars",
     "get_index_members",
@@ -51,6 +63,7 @@ __all__ = [
     "is_session",
     "is_stale",
     "last_closed_session",
+    "open_reader",
     "select_actions",
     "session_open_close",
     "sessions",
@@ -672,6 +685,34 @@ def use_reader(reader: MarketDataReader) -> Iterator[MarketDataReader]:
         yield reader
     finally:
         _reader = previous
+
+
+@contextmanager
+def open_reader(
+    store_path: Path | None = None, *, clock: Clock | None = None
+) -> Iterator[MarketDataReader]:
+    """Open a read-only reader for one block of work and close it at the end (FR-032c).
+
+    Inside the block, the module functions use this reader. ``store_path`` defaults to the
+    store of the configuration. A writer can open the file after the block.
+    """
+    import os
+
+    from strikelens.calendar.xnys import XnysCalendar
+    from strikelens.config.marketdata import load_config
+
+    config = load_config(Path(os.environ.get("STRIKELENS_CONFIG", "config/marketdata.yaml")))
+    path = Path(store_path) if store_path is not None else Path(config.store.path)
+    used_clock = clock if clock is not None else SystemClock()
+    store = Store.open(path, writer=False, clock=used_clock)
+    reader = MarketDataReader(
+        store, XnysCalendar(config.extra_closures), used_clock, universe=config.universe
+    )
+    try:
+        with use_reader(reader):
+            yield reader
+    finally:
+        store.close()
 
 
 def get_daily_bars(

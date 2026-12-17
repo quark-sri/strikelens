@@ -32,3 +32,7 @@ mlruns/
 
 # Spec Kit cache
 .specify/extensions/.cache/
+
+# graphify (generated graph and backups)
+graphify-out/
+.claude/settings.json.graphify-bak
