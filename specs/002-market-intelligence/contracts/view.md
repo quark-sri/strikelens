@@ -59,6 +59,8 @@ Each story phase adds its page. A page that is not built yet is not in the menu.
 5. Each page ends with `Not investment advice.`
 6. Numbers (SC-010, decisions Q25): a shown number equals the read API value after the
    rounding of contracts/brief.md. A DECIMAL value of an external source is shown as stored.
+   Coverage and `rv20` show as percents with 1 decimal (fraction × 100, half up; decisions
+   Q34).
 7. The view listens on `view.host` (default `127.0.0.1`) and `view.port` (default 8502). The
    `--port` option of `strikelens intel view` overrides `view.port` (FR-067). A bad `view.host`
    or `view.port` (not 1 to 65535) stops the command with exit code 3 and

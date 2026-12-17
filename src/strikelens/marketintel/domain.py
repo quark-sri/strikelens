@@ -211,7 +211,7 @@ class BreadthResult:
     unchanged: int
     left_out_no_prev: int
     net_advances: int
-    ad_line: int
+    ad_line: int | None
     pct_above_20: float | None
     pct_above_50: float | None
     pct_above_200: float | None

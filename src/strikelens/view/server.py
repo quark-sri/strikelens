@@ -16,13 +16,20 @@ PORT_ERROR = "--port: must be from 1 to 65535"
 ServerLauncher = Callable[[Sequence[str]], int]
 
 
-def resolve_address(view: ViewConfig, port_option: int | None) -> tuple[str, int]:
-    """The host and port. The ``--port`` option wins over the file."""
+def resolve_address(view: ViewConfig, port_option: int | str | None) -> tuple[str, int]:
+    """The host and port. The ``--port`` option wins over the file.
+
+    The option is a whole number from 1 to 65535. Else this raises ``ValueError``.
+    """
     if port_option is None:
         return view.host, view.port
-    if not 1 <= port_option <= 65535:
+    text = str(port_option)
+    if not (text.isascii() and text.isdigit()):
         raise ValueError(PORT_ERROR)
-    return view.host, port_option
+    number = int(text)
+    if not 1 <= number <= 65535:
+        raise ValueError(PORT_ERROR)
+    return view.host, number
 
 
 def start_command(host: str, port: int) -> list[str]:

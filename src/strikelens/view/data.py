@@ -18,7 +18,9 @@ from strikelens.config.marketdata import load_config as _load_marketdata_config
 from strikelens.config.marketintel import intel_config_path as _intel_config_path
 from strikelens.config.marketintel import load_config as _load_intel_config
 from strikelens.core.clock import Clock, SystemClock
-from strikelens.marketdata.api import Adjustment, BarsResult, open_reader
+from strikelens.core.timeutil import to_eastern
+from strikelens.marketdata.api import Adjustment, BarsResult, InvalidRequestError, open_reader
+from strikelens.marketdata.api import NoticeCode as MarketdataNoticeCode
 from strikelens.marketdata.api import StoreUnavailableError as MarketdataUnavailableError
 from strikelens.marketintel import api as _intel_api
 from strikelens.marketintel.api import StoreBusyError, StoreUnavailableError
@@ -41,6 +43,7 @@ __all__ = [
     "RunRow",
     "RunsData",
     "ViewSources",
+    "clock_date",
     "default_date",
     "read_page",
 ]
@@ -220,21 +223,40 @@ class _StopRead(Exception):
         self.lines = lines
 
 
-def default_date(src: ViewSources) -> date | None:
-    """The latest data date of the current version, or None (rule 1, decisions Q22)."""
+def default_date(src: ViewSources) -> date | Message | None:
+    """The latest data date of the current version, or None when there is no snapshot.
+
+    A busy or missing store gives the message of rule 4 (rule 1, decisions Q22).
+    """
     try:
         return src.intel.latest_data_date(busy_retry_seconds=_NO_RETRY)
-    except StoreUnavailableError:  # includes StoreBusyError
-        return None
+    except StoreBusyError:
+        return Message((BUSY,))
+    except StoreUnavailableError:
+        return Message((NO_INTEL,))
+
+
+def clock_date(src: ViewSources) -> date:
+    """Today in New York by the clock of the sources. The Market data page uses it when there is
+    no intel date."""
+    return to_eastern(src.clock.now()).date()
 
 
 def read_page(
-    src: ViewSources, page: str, day: date, *, symbol: str = "SPY", version: int | None = None
+    src: ViewSources,
+    page: str,
+    day: date,
+    *,
+    symbol: str | None = None,
+    version: int | None = None,
 ) -> PageData | Message:
-    """Read the data of one page. A store error or a missing snapshot gives a ``Message``."""
+    """Read the data of one page. A store error or a missing snapshot gives a ``Message``.
+
+    The Market data page shows ``symbol``, by default the benchmark.
+    """
     try:
         if page == "Market data":
-            return _market_data(src, symbol, day)
+            return _market_data(src, symbol or src.benchmark, day)
         if page == "Runs":
             return _runs(src)
         snapshot = _snapshot(src, day)
@@ -283,7 +305,14 @@ def _read_bars(src: ViewSources, symbol: str, day: date) -> BarsResult:
 
 
 def _market_data(src: ViewSources, symbol: str, day: date) -> MarketDataPage:
-    return MarketDataPage(symbol, _read_bars(src, symbol, day))
+    unknown = _StopRead(f"unknown symbol: {symbol}")
+    try:
+        bars = _read_bars(src, symbol, day)
+    except InvalidRequestError as error:
+        raise unknown from error
+    if not bars.bars and any(n.code is MarketdataNoticeCode.UNKNOWN_SYMBOL for n in bars.notices):
+        raise unknown
+    return MarketDataPage(symbol, bars)
 
 
 def _window_start(day: date, bars: BarsResult | None) -> date:

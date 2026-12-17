@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from strikelens.marketdata.domain import Adjustment, Bar, BarsResult
+from strikelens.marketdata.domain import Adjustment, Bar, BarsResult, InvalidRequestError
 from strikelens.marketdata.domain import Notice as MarketdataNotice
 from strikelens.marketdata.domain import NoticeCode as MarketdataNoticeCode
 from strikelens.marketdata.domain import StoreUnavailableError as MarketdataUnavailableError
@@ -32,7 +32,7 @@ from strikelens.marketintel.domain import (
     TrendState,
     VolState,
 )
-from strikelens.view.data import Message, ViewSources, default_date, read_page
+from strikelens.view.data import MarketDataPage, Message, ViewSources, default_date, read_page
 from strikelens.view.model import PageModel
 from strikelens.view.pages import build_page
 from tests.fakes import FakeClock
@@ -244,7 +244,7 @@ def _regime(day: date, i: int = 0, notices: tuple[Notice, ...] = ()) -> Regime:
             "sma50": 605.5 + i,
             "sma200": None if i == 0 else 590.125,
             "slope200": 0.25,
-            "rv20": 14.865,
+            "rv20": 0.14865,
             "rv_pct": 45.25,
             "vix": 18.45,
             "vix_pct": 62.55,
@@ -258,7 +258,7 @@ def _breadth(day: date, code: str, ad_line: int) -> BreadthResult:
         index_code=code,  # type: ignore[arg-type]
         members=503,
         covered=500,
-        coverage=0.994,
+        coverage=0.946,
         advancing=300,
         declining=180,
         unchanged=15,
@@ -575,6 +575,55 @@ def test_default_date_is_the_latest_snapshot(
     assert default_date(src) == expected
 
 
+@pytest.mark.tc("support")
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (StoreBusyError("locked"), "store busy, try again"),
+        (
+            StoreUnavailableError("missing"),
+            'no market intelligence store yet: run "strikelens intel analyze"',
+        ),
+    ],
+)
+def test_default_date_gives_the_message_of_a_store_error(
+    tmp_path: Path, error: Exception, message: str
+) -> None:
+    calls: list[str] = []
+    src = _sources(tmp_path, FakeIntel(calls, error=error), FakeReader((), calls))
+    result = default_date(src)
+    assert isinstance(result, Message)
+    assert result.lines == (message,)
+
+
+@pytest.mark.tc("support")
+@pytest.mark.unit
+def test_market_data_reads_a_second_symbol_and_maps_an_unknown_one(tmp_path: Path) -> None:
+    calls: list[str] = []
+    days = _weekdays(date(2026, 3, 2), DAY)
+    reader = FakeReader(_bars(days, "SPY") + _bars(days, "QQQ"), calls)
+    src = _sources(tmp_path, FakeIntel(calls), reader)
+    # A second symbol shows its own bars. The default is the benchmark.
+    second = read_page(src, "Market data", DAY, symbol="QQQ")
+    assert isinstance(second, MarketDataPage)
+    assert second.symbol == "QQQ"
+    assert {b.symbol for b in second.bars.bars} == {"QQQ"}
+    default = read_page(src, "Market data", DAY)
+    assert isinstance(default, MarketDataPage)
+    assert default.symbol == "SPY"
+    # A bad symbol (an error) and an unknown symbol (a notice, no bars) give one line.
+    reader.error = InvalidRequestError("bad symbol")
+    assert read_page(src, "Market data", DAY, symbol="B@D") == Message(("unknown symbol: B@D",))
+    reader.error = None
+    notice = MarketdataNotice(
+        MarketdataNoticeCode.UNKNOWN_SYMBOL, "unknown symbol(s): ZZZZ", ("ZZZZ",)
+    )
+    reader_unknown = FakeReader((), calls, (notice,))
+    src = _sources(tmp_path, FakeIntel(calls), reader_unknown)
+    assert read_page(src, "Market data", DAY, symbol="ZZZZ") == Message(("unknown symbol: ZZZZ",))
+
+
 _FULL = pytest.param
 _SPY_FIRST = (
     date(2026, 1, 27),
@@ -621,7 +670,7 @@ def test_page_tables_hold_the_read_values(tmp_path: Path, page: str) -> None:
         assert row["sma50"] == 609.5
         assert row["sma200"] == 590.13
         assert row["slope200"] == 0.25
-        assert row["rv20"] == 14.87
+        assert row["rv20"] == 14.9
         assert row["rv_pct"] == 45.3
         assert row["vix"] == 18.45
         assert row["vix_pct"] == 62.6
@@ -651,7 +700,7 @@ def test_page_tables_hold_the_read_values(tmp_path: Path, page: str) -> None:
         assert row["index"] == "SP500"
         assert row["members"] == 503
         assert row["covered"] == 500
-        assert row["coverage"] == 0.99
+        assert row["coverage"] == 94.6
         assert row["advancing"] == 300
         assert row["declining"] == 180
         assert row["net"] == 120

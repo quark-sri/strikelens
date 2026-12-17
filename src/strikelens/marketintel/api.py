@@ -15,7 +15,6 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from strikelens.calendar.xnys import XnysCalendar
 from strikelens.config.marketintel import (
     ScheduleConfig,
     intel_config_path,
@@ -23,6 +22,7 @@ from strikelens.config.marketintel import (
 )
 from strikelens.config.marketintel import config_version as _config_version
 from strikelens.core.clock import Clock, SystemClock
+from strikelens.marketdata import api as _md
 from strikelens.marketintel.domain import (
     BreadthResult,
     ConfigVersionInfo,
@@ -248,7 +248,7 @@ def _breadth(row: Mapping[str, Any]) -> BreadthResult:
         unchanged=int(row["unchanged"]),
         left_out_no_prev=int(row["left_out_no_prev"]),
         net_advances=int(row["net_advances"]),
-        ad_line=int(ad_line) if ad_line is not None else 0,
+        ad_line=int(ad_line) if ad_line is not None else None,
         pct_above_20=row["pct_above_20"],
         pct_above_50=row["pct_above_50"],
         pct_above_200=row["pct_above_200"],
@@ -367,11 +367,10 @@ def _sections(raw: Mapping[str, Any]) -> tuple[dict[str, SectionStatus], dict[st
 
 def _usable_from(data_date: date) -> datetime:
     """The open of the next session after the data date (FR-048a)."""
-    calendar = XnysCalendar()
     day = data_date + timedelta(days=1)
-    while not calendar.is_session(day):
+    while not _md.is_session(day):
         day += timedelta(days=1)
-    return calendar.open_close_utc(day)[0]
+    return _md.session_open_close(day)[0]
 
 
 def _snapshot(store: IntelStore, row: Mapping[str, Any]) -> MarketSnapshot:

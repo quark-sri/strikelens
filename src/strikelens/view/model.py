@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-__all__ = ["FOOTER", "Chart", "PageModel", "Table", "round_half_up"]
+__all__ = ["FOOTER", "Chart", "PageModel", "Table", "percent", "round_half_up"]
 
 FOOTER = "Not investment advice."
 
@@ -47,3 +47,11 @@ def round_half_up(value: float | None, places: int) -> float | None:
         return None
     step = Decimal(1).scaleb(-places)
     return float(Decimal(repr(float(value))).quantize(step, rounding=ROUND_HALF_UP))
+
+
+def percent(value: float | None) -> float | None:
+    """A stored fraction as a percent with 1 decimal, half up (decisions Q34): 0.946 -> 94.6."""
+    if value is None:
+        return None
+    exact = Decimal(repr(float(value))) * 100
+    return float(exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))

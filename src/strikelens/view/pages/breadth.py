@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from strikelens.marketintel.domain import BreadthResult, SectionStatus
 from strikelens.view.data import BreadthData
-from strikelens.view.model import Chart, PageModel, Table, round_half_up
+from strikelens.view.model import Chart, PageModel, Table, percent, round_half_up
 from strikelens.view.pages.common import notice_line, render_model, snapshot_header
 
 COLUMNS = (
@@ -31,12 +31,12 @@ COLUMNS = (
 
 
 def _row(b: BreadthResult) -> tuple[object, ...]:
-    # Percents 1 decimal, ratios 2 decimals, counts as integers (contracts/brief.md).
+    # Percents 1 decimal (the coverage fraction is shown as a percent, Q34), counts as integers.
     return (
         b.index_code,
         b.members,
         b.covered,
-        round_half_up(b.coverage, 2),
+        percent(b.coverage),
         b.advancing,
         b.declining,
         b.unchanged,
@@ -73,7 +73,8 @@ def build(data: BreadthData) -> PageModel:
     notices = tuple(dict.fromkeys(notice_line(n) for b in todays for n in b.notices))
     tables = (Table("Breadth", COLUMNS, tuple(_row(b) for b in todays)),) if todays else ()
     series = {
-        code: tuple((b.data_date, b.ad_line) for b in results) for code, results in data.series
+        code: tuple((b.data_date, b.ad_line) for b in results if b.ad_line is not None)
+        for code, results in data.series
     }
     return PageModel(
         "Breadth",

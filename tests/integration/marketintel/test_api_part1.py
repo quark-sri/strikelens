@@ -189,3 +189,20 @@ def test_regime_keeps_only_the_notices_of_its_inputs(
         other = api.get_regime(D1)
         assert other is not None
         assert [n.symbols for n in other.notices] == [("XLE",), ()]
+
+
+@pytest.mark.tc("support")
+def test_usable_from_skips_an_extra_closure(
+    populated: Path, clock: FakeClock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With an extra closure on the next session, the snapshot is usable from the open of the
+    session after it (the spec 001 calendar, FR-048a)."""
+    example = Path(__file__).resolve().parents[3] / "config" / "marketdata.example.yaml"
+    text = example.read_text(encoding="utf-8")
+    config = tmp_path / "marketdata.yaml"
+    config.write_text(text.replace("extra_closures: []", "extra_closures: [2026-03-11]"))
+    monkeypatch.setenv("STRIKELENS_CONFIG", str(config))
+    with api.use_store(populated, config_version="cfg1", clock=clock):
+        snap = api.get_snapshot(D2)
+    assert snap is not None
+    assert snap.usable_from == datetime(2026, 3, 12, 13, 30, tzinfo=UTC)

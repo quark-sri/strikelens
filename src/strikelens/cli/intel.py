@@ -356,7 +356,7 @@ def coverage(
 def view(
     ctx: typer.Context,
     port: Annotated[
-        int | None, typer.Option("--port", help="The port of the view (1 to 65535).")
+        str | None, typer.Option("--port", help="The port of the view (1 to 65535).")
     ] = None,
 ) -> None:
     """Start the local read-only view and print its address (FR-061, FR-067).

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from strikelens.marketintel.domain import Reason, Regime, SectionStatus
 from strikelens.view.data import RegimeData
-from strikelens.view.model import Chart, PageModel, Table, round_half_up
+from strikelens.view.model import Chart, PageModel, Table, percent, round_half_up
 from strikelens.view.pages.common import notice_line, render_model, snapshot_header
 
 COLUMNS = (
@@ -33,7 +33,7 @@ _PLACES = {
     "sma50": 2,
     "sma200": 2,
     "slope200": 2,
-    "rv20": 2,
+    "rv20": 1,  # a percent (decisions Q34)
     "rv_pct": 1,
     "vix": 2,
     "vix_pct": 1,
@@ -41,7 +41,11 @@ _PLACES = {
 
 
 def _inputs(regime: Regime) -> tuple[float | None, ...]:
-    return tuple(round_half_up(regime.inputs.get(k), p) for k, p in _PLACES.items())
+    values: list[float | None] = []
+    for key, places in _PLACES.items():
+        value = regime.inputs.get(key)
+        values.append(percent(value) if key == "rv20" else round_half_up(value, places))
+    return tuple(values)
 
 
 def _reasons(reasons: tuple[Reason, ...]) -> str:

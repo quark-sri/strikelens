@@ -58,13 +58,14 @@ def test_address_is_local_and_option_wins(
         pytest.param("view: {port: abc}", None, f"^{SOURCE}: view.port: ", id="port-text"),
         pytest.param(None, 0, "--port: must be from 1 to 65535", id="option-0"),
         pytest.param(None, 65536, "--port: must be from 1 to 65535", id="option-65536"),
+        pytest.param(None, "abc", "--port: must be from 1 to 65535", id="option-text"),
         pytest.param("view: {host: localhost}", None, ("localhost", 8502), id="localhost"),
         pytest.param("view: {host: '::1'}", None, ("::1", 8502), id="ipv6"),
         pytest.param("view: {host: my host}", None, f"^{SOURCE}: view.host: ", id="host-bad"),
     ],
 )
 def test_view_host_and_port_values_are_checked(
-    text: str | None, option: int | None, expected: tuple[str, int] | str
+    text: str | None, option: int | str | None, expected: tuple[str, int] | str
 ) -> None:
     """A good value loads; a bad file value is a ConfigError; a bad option is a ValueError.
 
