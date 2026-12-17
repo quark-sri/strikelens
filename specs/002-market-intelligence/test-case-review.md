@@ -140,3 +140,58 @@ None. These minor findings go to `/speckit-implement`, when it writes the step d
 - TC-135: add a 10-minute boundary row.
 - TC-045: name the missing inputs.
 - Add a put/call file error row.
+
+---
+
+# Review 2: Local view (User Story 9), TC-171 to TC-188
+
+**Date**: 2026-12-17 · **Rounds**: 3, plus one targeted check of DO-19 to DO-21 · **Verdict**: ACCEPT (owner accepted Q28 to Q31 on 2026-12-17)
+**Reviewers**: testcase-reviewer, domain-oracle-reviewer, test-automation-architect (independent subagents)
+**Scope**: features/view.feature, contracts/view.md, spec FR-061 to FR-067 and SC-010, the view rows of test-cases.md. The other cases did not change.
+
+## Summary
+
+| Severity | Found | Fixed | Open |
+|----------|-------|-------|------|
+| blocker | 1 | 1 | 0 |
+| major | 27 | 27 | 0 |
+| minor | 33 | 30 | 3 (deferred to tasks, see below) |
+
+## Final test pyramid
+
+| Layer | Cases | Share | Target | In range |
+|-------|-------|-------|--------|----------|
+| unit | 80 | 58% | 50–80% | yes |
+| integration | 35 | 25% | 10–35% | yes |
+| api | 20 | 14% | 5–25% | yes |
+| ui | 3 | 2% | 0–10% | yes |
+
+Not counted: 3 lint cases, 5 manual checks.
+
+## Main findings and fixes
+
+| ID | Reviewer | Severity | Finding | Fix | Status |
+|----|----------|----------|---------|-----|--------|
+| DO-1 | domain-oracle | blocker | Regime page expected a notice of XLE, which is not a regime input | Q26: only the notices of the shown result; TC-171 rows for SPY on Regime and XLE on Rotation | fixed |
+| F11 | testcase | major | Read API retries made the page wait (FR-066) | Q24: no busy retries in the view, answer in 2 seconds; TC-173, TC-184 | fixed |
+| N1 / DO-15 | testcase, domain-oracle | major | Spec 001 has no StoreBusyError | Q28: StoreUnavailableError with the file present = busy or unreadable | fixed (proposal) |
+| DO-16 | domain-oracle | major | Brief day for a picked data date not stated | Q29 and rule 10; TC-181 row with no brief | fixed (proposal) |
+| DO-19 | domain-oracle | major | A kept spec 001 reader can block the spec 001 refresh | Rule 11: spec 001 only inside open_reader(); TC-184 step | fixed |
+| TA-1 | architect | major | qe-config ui layer said spec 012 and later | ui layer text names the spec 002 view | fixed |
+| TA-2 | architect | major | Binding rule and script ignored tests/ui | Conventions line; BIND_DIRS in check_traceability.py | fixed |
+| TA-3 | architect | major | Page values proven only at the ui layer | TC-180 unit oracle for each page, chart series included | fixed |
+| TA-5 / DO-7 | architect, domain-oracle | major | Skipped page rows could hide a lost page; menu untested | Literal page list, TC-182, final skip check | fixed |
+| others | all | major | Headers, no-snapshot cases, default date, ranges, versions, config limits, lint scope, CLI case | TC-171 to TC-188, decisions Q21 to Q31 | fixed |
+
+## Rubric scores (testcase-reviewer, round 3)
+
+All 16 cases of round 3 scored 3 or 4 on T1 to T7. Scores of 3: TC-180 T4 (closed later by TC-187), TC-175 T2 (expected values are the page model; TC-180 checks the model), TC-184 T6 (wall-clock 2-second bound), TC-185 T4 (closed later by TC-188), TC-178 T2/T3/T6 (manual check).
+
+## Spec issues
+
+None open. The spec changes (FR-064, FR-065, FR-066, SC-010) follow the owner decisions Q21 to Q25.
+
+## Open findings for the owner
+
+- Q28 to Q31 accepted by the owner on 2026-12-17. If one changes later, check again: Q28 → TC-173, TC-184; Q29 → TC-171, TC-181; Q30 → TC-171, TC-180, TC-187; Q31 → TC-185, TC-188.
+- Deferred to tasks.md (minor): TA-9 view tasks and the final "no skipped TC-175 row" task; TA-11 each test folder keeps only its own layer (tests/contract @api, tests/ui @ui); TC-152 has no binding yet (shown by the new per-scenario traceability check).

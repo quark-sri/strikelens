@@ -71,6 +71,8 @@ Feature: Configuration
       | schedule.check_seconds                | false   |
       | posture.risk_on_total to 3            | true    |
       | brief.minutes_before_open to 60       | false   |
+      | view.port to 9000                     | false   |
+      | view.host to 0.0.0.0                  | false   |
 
   @TC-144 @unit @FR-030 @contracts-config
   Scenario: A Fed calendar file with an end date before its start stops the load

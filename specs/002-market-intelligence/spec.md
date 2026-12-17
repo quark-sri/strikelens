@@ -761,13 +761,16 @@ feature.
 - **FR-063** (ubiquitous): The view shall have one page for each finished story (regime,
   breadth, rotation, macro and Fed dates, cross-asset signals and posture, sentiment, brief),
   a page for the spec 001 market data of a chosen symbol, and a page for the recent job runs.
-- **FR-064** (ubiquitous): Each page shall show, for the result that it shows, the data date,
-  the run ID, the configuration version, the snapshot revision and the notices, and it shall
-  end with "Not investment advice."
+- **FR-064** (ubiquitous): Each page shall show the source of the result that it shows (for a
+  snapshot page: the data date, the run ID, the configuration version and the snapshot
+  revision; the other pages: contracts/view.md rule 2), only the notices of that result, and it
+  shall end with "Not investment advice." (decisions Q21, Q26)
 - **FR-065** (unwanted behavior): If no snapshot exists for the asked date, then the page shall
-  show "no snapshot for <date>" and the latest date that has a snapshot.
-- **FR-066** (unwanted behavior): If a job holds the store when a page reads it, then the page
-  shall show "store busy, try again" and shall not wait for the job.
+  show "no snapshot for <date>" and the latest date that has a snapshot, or "no snapshot yet"
+  when the current configuration version has no snapshot (decisions Q22).
+- **FR-066** (unwanted behavior): If a job holds a store when a page reads it, then the page
+  shall show a "store busy, try again" message within 2 seconds, with no busy retries, and
+  shall not wait for the job (decisions Q23, Q24).
 - **FR-067** (ubiquitous): The view shall accept connections only from the local computer
   (address 127.0.0.1) unless the configuration names another address.
 
@@ -857,7 +860,8 @@ The configuration can change each value. Test cases use these defaults.
 - **SC-009**: When one section has no data, the brief still appears on 100% of the tested days
   and names the missing section.
 - **SC-010**: For each finished story, 100% of the numbers that its page shows for a tested
-  data date match the values of the read API for that date.
+  data date match the values of the read API for that date, after the rounding of the brief
+  (decisions Q25).
 
 ## Assumptions
 

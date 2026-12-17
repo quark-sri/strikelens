@@ -40,3 +40,7 @@ Prerequisites: a spec 001 store after a backfill (spec 001 quickstart), `FRED_AP
 7. **Missed jobs**: stop the schedule before the close, start it again after the brief time.
    Expected: it runs the missed analysis, then writes the brief marked "late".
 8. **Versions**: `strikelens intel versions`. Expected: one version with a full date range.
+9. **Local view (TC-178)**: `strikelens intel view`, then open the printed address in a browser.
+   Open each built page for the latest data date. Expected: each chart has data and agrees with
+   its table; each page shows its header and ends with "Not investment advice.". From another
+   computer on the same network, the address does not open (FR-067).

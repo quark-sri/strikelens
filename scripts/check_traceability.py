@@ -3,7 +3,8 @@
 Rules (test-cases.md Conventions):
 - Each @unit or @integration case has exactly one test with ``@pytest.mark.tc("TC-NNN")``
   in ``tests/unit`` or ``tests/integration`` (the folder of its layer).
-- Each @api case is bound: a module in ``tests/contract`` binds its feature file.
+- Each @api case is bound: a module in ``tests/contract`` binds its feature file. Each @ui
+  case is bound by a module in ``tests/ui``.
 - Each test in ``tests/unit`` and ``tests/integration`` has a ``tc`` marker.
   ``tc("support")`` is allowed for foundation support tests (T016a).
 
@@ -57,6 +58,28 @@ def read_cases(spec: str | None = None) -> dict[Key, tuple[str, Path]]:
     return cases
 
 
+SCENARIO_LINE = re.compile(r"^\s*Scenario(?: Outline)?:\s*(.+?)\s*$")
+
+
+def scenario_titles(spec: str | None = None) -> dict[Key, str]:
+    """Return the scenario title of each case: the first Scenario line after its tag line."""
+    titles: dict[Key, str] = {}
+    for feature in sorted(ROOT.glob("specs/*/features/*.feature")):
+        if spec and spec_of(feature) != spec:
+            continue
+        pending: str | None = None
+        for line in feature.read_text(encoding="utf-8").splitlines():
+            m = TAG_LINE.match(line)
+            if m:
+                pending = m.group(1)
+                continue
+            t = SCENARIO_LINE.match(line)
+            if t and pending:
+                titles.setdefault((spec_of(feature), pending), t.group(1))
+                pending = None
+    return titles
+
+
 def tc_marks(node: ast.AST) -> list[str]:
     """Return the tc marker values of a test function or class."""
     out: list[str] = []
@@ -66,7 +89,11 @@ def tc_marks(node: ast.AST) -> list[str]:
             and isinstance(deco.func, ast.Attribute)
             and deco.func.attr == "tc"
         ):
-            out += [a.value for a in deco.args if isinstance(a, ast.Constant)]
+            out += [
+                a.value
+                for a in deco.args
+                if isinstance(a, ast.Constant) and isinstance(a.value, str)
+            ]
     return out
 
 
@@ -110,22 +137,44 @@ def read_tests(folder: Path, intel: bool) -> tuple[dict[str, list[str]], list[st
     return found, unmarked
 
 
-def bound_features(intel: bool) -> set[str]:
-    """Return the feature file names that the contract modules of one spec bind.
+BIND_DIRS = {"api": "tests/contract", "ui": "tests/ui"}
+
+
+def bound_features(intel: bool, layer: str = "api") -> tuple[set[str], set[tuple[str, str]]]:
+    """Return the feature file names that the binding modules of one spec and layer bind.
+
+    The @api scenarios are bound in ``tests/contract`` and the @ui scenarios in ``tests/ui``.
+    Return the files that ``scenarios(file)`` binds whole, and the (file, title) pairs that
+    ``@scenario(file, title)`` binds one by one.
 
     A binding path has the spec folder (``001-market-data-platform/features/x.feature``).
     A path of the other spec does not count.
     """
     names: set[str] = set()
+    pairs: set[tuple[str, str]] = set()
     spec = "002" if intel else "001"
-    for path in (ROOT / "tests/contract").rglob("test_*.py"):
+    for path in (ROOT / BIND_DIRS[layer]).rglob("test_*.py"):
         if in_intel(path) != intel:
             continue
-        for ref in re.findall(r"""["']([\w./-]+\.feature)["']""", path.read_text("utf-8")):
+        tree = ast.parse(path.read_text("utf-8"))
+        consts = {
+            n.value
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        }
+        whole_call = any(
+            isinstance(n, ast.Call) and getattr(n.func, "id", None) == "scenarios"
+            for n in ast.walk(tree)
+        )
+        for ref in (c for c in consts if c.endswith(".feature")):
             m = re.match(r"(\d{3})-", ref)
-            if m is None or m.group(1) == spec:
-                names.add(ref.rsplit("/", 1)[-1])
-    return names
+            if m is not None and m.group(1) != spec:
+                continue
+            name = ref.rsplit("/", 1)[-1]
+            if whole_call:
+                names.add(name)
+            pairs.update((name, c) for c in consts)
+    return names, pairs
 
 
 def check_spec(spec: str, intel: bool, cases: dict[Key, tuple[str, Path]]) -> list[str]:
@@ -147,12 +196,18 @@ def check_spec(spec: str, intel: bool, cases: dict[Key, tuple[str, Path]]) -> li
             if case_spec == spec and case_layer == layer and tc not in found:
                 scope = f"{folder}/{INTEL_FOLDER}" if intel else folder
                 errors.append(f"[{spec}] {tc} ({feature.name}, @{layer}) has no test in {scope}")
-    bound = bound_features(intel)
+    bound = {layer: bound_features(intel, layer) for layer in BIND_DIRS}
+    titles = scenario_titles(spec)
     for (case_spec, tc), (case_layer, feature) in cases.items():
-        if case_spec == spec and case_layer in ("api", "ui") and feature.name not in bound:
-            errors.append(
-                f"[{spec}] {tc} (@{case_layer}) is not bound: no module binds {feature.name}"
-            )
+        if case_spec != spec or case_layer not in bound:
+            continue
+        whole, pairs = bound[case_layer]
+        if feature.name in whole or (feature.name, titles.get((spec, tc), "")) in pairs:
+            continue
+        errors.append(
+            f"[{spec}] {tc} (@{case_layer}) is not bound: no module binds its scenario"
+            f" in {feature.name}"
+        )
     return errors
 
 

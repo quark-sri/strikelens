@@ -48,8 +48,11 @@ Each story phase adds its page. A page that is not built yet is not in the menu.
    each read. It answers in 2 seconds or less while a writer holds a store.
    - Intel store busy: `store busy, try again`.
    - Intel store missing: `no market intelligence store yet: run "strikelens intel analyze"`.
-   - Spec 001 store busy (Market data page): `market data store busy, try again`.
-   - Spec 001 store missing: `no market data store yet: run "strikelens data backfill"`.
+   - Spec 001 store busy (Market data page): `market data store busy or unreadable, try again`. The spec 001
+     read API raises `StoreUnavailableError` for a locked file and for a missing file; the view
+     reader shows this message when the spec 001 store file exists (decisions Q28).
+   - Spec 001 store missing (the file does not exist): `no market data store yet: run
+     "strikelens data backfill"`.
    - After an error, the page makes no other read and shows no tables and no traceback.
 5. Each page ends with `Not investment advice.`
 6. Numbers (SC-010, decisions Q25): a shown number equals the read API value after the
@@ -57,16 +60,23 @@ Each story phase adds its page. A page that is not built yet is not in the menu.
 7. The view listens on `view.host` (default `127.0.0.1`) and `view.port` (default 8502). The
    `--port` option of `strikelens intel view` overrides `view.port` (FR-067). A bad `view.host`
    or `view.port` (not 1 to 65535) stops the command with exit code 3 and
-   `<file>: view.<field>: <reason>`. The `view:` values do not change the configuration
-   version.
+   `<file>: view.<field>: <reason>`. Bad values (decisions Q31): a `view.host` that is not an
+   IPv4 or IPv6 address or `localhost`; a `view.port` or `--port` value that is not a whole
+   number from 1 to 65535. The `view:` values do not change the configuration version.
 8. Menu (FR-063): the menu lists exactly the built pages. A page that is not built yet is not in
    the menu. The list of built pages is one constant in `view/app.py`.
 9. Macro page: the macro items of the snapshot, and the events from the data date to 30 days
    later (`get_macro_events`, `as_of` = the snapshot `usable_from`).
-10. Brief page: the latest version, or the chosen version (`get_brief`); the list of versions
-    (`list_briefs`). An unknown version shows `no brief version <n> for <day>`.
+10. Brief page (decisions Q29): the brief whose `data_date` is the picked date (found with
+    `list_briefs`); the latest version, or the chosen version (`get_brief`); the list of its
+    versions. With no brief for the date: `no brief for data date <date>`. An unknown version
+    shows `no brief version <n> for <day>`.
 11. Each page reads only through `view/data.py`. A view connection is open only for one read
-    (FR-060), so a job can open a store as a writer while the view is open.
+    (FR-060), so a job can open a store as a writer while the view is open. The view reads the
+    spec 001 store only inside `open_reader()`, never through the default reader of the
+    process (research R15).
+12. Range (decisions Q30): the Market data, Regime and Breadth tables and charts show the 252
+    sessions up to and including the picked date, or fewer when the store has fewer.
 
 ## Layout of the code
 

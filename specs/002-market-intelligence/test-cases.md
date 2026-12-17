@@ -1,7 +1,7 @@
 # Test Cases: Market Intelligence
 
 **Feature**: `specs/002-market-intelligence` · **Date**: 2026-12-15 · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md)
-**Method**: qestack test-case-designer · **Status**: Reviewed — ACCEPT (see [test-case-review.md](./test-case-review.md))
+**Method**: qestack test-case-designer · **Status**: Reviewed — ACCEPT (TC-001 to TC-170 on 2026-12-15; the view cases TC-171 to TC-188 on 2026-12-17) (see [test-case-review.md](./test-case-review.md))
 
 This file is the index. The cases are Gherkin scenarios in [features/](./features/). Open
 proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
@@ -9,7 +9,8 @@ proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
 ## Conventions
 
 - The conventions of spec 001 `test-cases.md` apply: frozen `FakeClock`, a global `respx`
-  router that blocks HTTP, one store for each case, pytest-bdd binds only `@api` scenarios,
+  router that blocks HTTP, one store for each case, pytest-bdd binds the `@api` scenarios
+  (tests/contract) and the `@ui` scenarios (tests/ui),
   unit and integration cases are plain pytest with `@pytest.mark.tc("TC-NNN")`, and the
   traceability script checks that each TC has exactly one test.
 - Times are UTC unless a step says ET. A case with no frozen time uses 2026-03-10T21:30:00Z.
@@ -57,13 +58,13 @@ proposals are in [decisions.md](./decisions.md) (Q1 to Q19).
 
 | Layer | Cases | Share | Target | Test folder |
 |-------|-------|-------|--------|-------------|
-| unit | 74 | 57% | 50–80% | tests/unit/marketintel |
-| integration | 35 | 27% | 10–35% | tests/integration/marketintel |
-| api | 19 | 15% | 5–25% | tests/contract/marketintel (pytest-bdd) |
-| ui | 1 | 1% | 0–10% | tests/ui/marketintel (Streamlit AppTest) |
+| unit | 80 | 58% | 50–80% | tests/unit/marketintel |
+| integration | 35 | 25% | 10–35% | tests/integration/marketintel |
+| api | 20 | 14% | 5–25% | tests/contract/marketintel (pytest-bdd) |
+| ui | 3 | 2% | 0–10% | tests/ui/marketintel (Streamlit AppTest) |
 | manual (not counted) | 5 | — | — | quickstart.md Part B |
 
-Total: 129 automated cases, 3 lint cases and 5 manual checks. All layers are inside their
+Total: 138 automated cases, 3 lint cases and 5 manual checks. All layers are inside their
 ranges. Unit cases that need sessions use `FakeCalendar`; the integration cases TC-085, TC-086
 and TC-132 use the real calendar.
 
@@ -84,7 +85,7 @@ and TC-132 use the real calendar.
 | [config.feature](./features/config.feature) | configuration | TC-140 to TC-145 |
 | [boundaries.feature](./features/boundaries.feature) | boundaries and ports | TC-150 to TC-154 |
 | [manual.feature](./features/manual.feature) | manual checks | TC-160 to TC-163 |
-| [view.feature](./features/view.feature) | US9 local view | TC-171 to TC-178 |
+| [view.feature](./features/view.feature) | US9 local view | TC-171 to TC-188 |
 
 ## Traceability
 
@@ -176,7 +177,7 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
 | FR-057 | TC-134 (integration) |
 | FR-058 | TC-135 (integration), TC-170 (integration) |
 | FR-059 | TC-136 (integration) |
-| FR-060 | TC-125 (api), TC-137 (integration) |
+| FR-060 | TC-125 (api), TC-137 (integration), TC-184 (integration) |
 | SC-001 | TC-132 (integration) |
 | SC-002 | TC-082 (unit) |
 | SC-003 | TC-083 (unit) |
@@ -186,14 +187,14 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
 | SC-007 | TC-161 (manual) |
 | SC-008 | TC-111 (integration) |
 | SC-009 | TC-081 (unit), TC-134 (integration) |
-| FR-061 | TC-174 (unit) |
-| FR-062 | TC-176 (integration), TC-177 (lint) |
-| FR-063 | TC-175 (ui) |
+| FR-061 | TC-185 (api) |
+| FR-062 | TC-176 (ui), TC-177 (lint) |
+| FR-063 | TC-175 (ui), TC-179 (unit), TC-187 (unit), TC-180 (unit), TC-181 (unit), TC-182 (ui), TC-178 (manual) |
 | FR-064 | TC-171 (unit), TC-175 (ui) |
-| FR-065 | TC-172 (unit) |
-| FR-066 | TC-173 (unit) |
-| FR-067 | TC-174 (unit) |
-| SC-010 | TC-175 (ui) |
+| FR-065 | TC-172 (unit), TC-186 (unit) |
+| FR-066 | TC-173 (unit), TC-184 (integration) |
+| FR-067 | TC-174 (unit), TC-188 (unit), TC-185 (api), TC-178 (manual) |
+| SC-010 | TC-175 (ui), TC-180 (unit), TC-178 (manual) |
 
 ## Requirements without enough cases
 
@@ -204,13 +205,18 @@ table again. Each acceptance scenario `USn-ASm` and each edge case also has a ta
 
 ## Local view (User Story 9, added 2026-12-16)
 
-- TC-175 is a ui scenario bound with pytest-bdd in `tests/ui/marketintel/`. Each story phase
-  binds the Examples row of its page when the page is built; the row of a page that is not
-  built yet is skipped with the name of its task. The
-  named state "full day" (builders.py) has one snapshot of 2026-03-10 with each result table,
-  one brief and two runs.
-- The ui cases run with `streamlit.testing.v1.AppTest` and the read APIs over temporary
-  stores. They do not open a browser.
+- Decisions Q21 to Q26 fix the headers, messages, the no-wait rule and the rounding.
+- Unit cases test the pure page models (`build()`) and the view reader `view/data.py` with
+  fake read APIs. TC-180 is the value oracle of each page (SC-010), chart series included.
+- The ui cases run `view/app.py` with `streamlit.testing.v1.AppTest` (no browser) over
+  temporary stores. pytest-bdd binds them in `tests/ui/marketintel/`. The FakeClock reaches the
+  app through the app context, as in the CLI fixture. TC-175 checks that each rendered page
+  equals its page model.
+- TC-175 has one Examples row for each page. The test module keeps one literal list of the built
+  pages; each page task adds its page. A row of a page that is not built yet is skipped with its
+  task ID. A final task fails when a row is still skipped. TC-182 checks the menu against the
+  same literal list.
+- Named state "full day" (builders.py): see the header of features/view.feature.
 - TC-177 is a lint case (CI lint step, with TC-150).
 
 ## Open questions

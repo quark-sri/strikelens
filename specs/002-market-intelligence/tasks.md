@@ -8,7 +8,7 @@ description: "Task list for market intelligence (spec 002)"
 **Input**: Design documents from `/specs/002-market-intelligence/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md,
-decisions.md (Q1 to Q19 accepted), and the reviewed test design (test-cases.md and
+decisions.md (Q1 to Q31 accepted), and the reviewed test design (test-cases.md and
 `features/*.feature`, verdict ACCEPT in test-case-review.md).
 
 **Tests**: Tests are REQUIRED (constitution IV): test-first, no real source calls, a frozen
@@ -148,6 +148,39 @@ the phase commit.
 
 ---
 
+## Phase 4b: User Story 9 - See the results in a local view (Priority: P1), foundation
+
+**Goal**: A read-only local view (contracts/view.md) with the Market data, Regime, Breadth and
+Runs pages. Each later story phase adds its page (owner request 2026-12-16).
+
+**Independent test**: Fill temporary stores with the named state "full day", run
+`strikelens intel view`, open each built page, and compare the numbers with the read API.
+
+**Built pages**: one literal list in `tests/ui/marketintel/test_view.py` (test-cases.md "Local
+view"). Each page task adds its page to it. A TC-171, TC-175 or TC-180 row of a page that is not
+built yet is skipped with the ID of its page task.
+
+### Tests for User Story 9 (write first, they must fail)
+
+- [ ] T084 [US9] Test set-up for the view: add `streamlit` and `plotly` to `pyproject.toml`; create `tests/ui/marketintel/` (with `__init__.py` files, as the other test folders) and a `conftest.py` that keeps only `@ui` pytest-bdd items, and change `tests/contract/conftest.py` to keep only `@api` items (review TA-11); an AppTest fixture that gives the FakeClock to the app through the app context; the named state "full day" in `tests/marketintel/builders.py` (header of features/view.feature)
+- [ ] T085 [P] [US9] [unit] View reader and page models in `tests/unit/marketintel/test_view_models.py`: TC-171, TC-172, TC-173, TC-174, TC-179, TC-180, TC-187, TC-188 (features/view.feature). Rows of pages that are not built yet are skipped with their page task ID
+- [ ] T086 [P] [US9] [integration] No wait and no blocked writer in `tests/integration/marketintel/test_view_stores.py`: TC-184 (features/view.feature)
+- [ ] T087 [P] [US9] [ui] Bind the `@ui` scenarios of features/view.feature in `tests/ui/marketintel/test_view.py` with steps in `tests/ui/marketintel/steps/view_steps.py`: TC-175, TC-176, TC-182
+- [ ] T088 [P] [US9] [api] Bind the `@api` scenario of features/view.feature in `tests/contract/marketintel/test_view_cli.py` with steps in `tests/contract/marketintel/steps/view_steps.py`: TC-185
+- [ ] T089 [P] [US9] Lint TC-177 (view imports, only `view/data.py` imports the read APIs) in `scripts/lint_rules.py`, with its test in `tests/unit/marketintel/test_lint_rules.py`
+
+### Implementation for User Story 9
+
+- [ ] T090 [US9] First part of the read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): `latest_data_date`, `get_snapshot`, `get_regime`, `get_regime_history`, `get_regime_changes`, `get_breadth`, `list_runs`, with the `**v` arguments and `busy_retry_seconds` (rule 7, decisions Q24). T065 adds the other functions
+- [ ] T091 [US9] The `view:` section (host, port; decisions Q31) in `src/strikelens/config/marketintel.py` and `config/schema/marketintel.schema.json`, out of the configuration version; `src/strikelens/view/server.py` (start command); the command `intel view [--port N]` in `src/strikelens/cli/intel.py` (contracts/cli.md)
+- [ ] T092 [US9] `src/strikelens/view/data.py` (the one reader: no busy retries, spec 001 only inside `open_reader()`, the messages of rules 3 and 4, decisions Q22 to Q24 and Q28), `src/strikelens/view/app.py` (menu of the built pages), and the pages Market data, Regime, Breadth and Runs in `src/strikelens/view/pages/` (`build()` and `render()`; rules 1, 2, 5, 6 and 12)
+
+**Checkpoint**: The owner can open the view and check US1 and US2 by hand (quickstart Part B
+step 9). Run the `reviewer` subagent on the phase diff and fix each blocker and major finding
+before the phase commit.
+
+---
+
 ## Phase 5: User Story 3 - Read a daily market brief before the open (Priority: P1)
 
 **Goal**: A brief before each session open, from the stored snapshot, with the wait rule,
@@ -172,6 +205,7 @@ its brief time (SC-001, TC-132).
 - [ ] T042 [P] [US3] Schedule plan in `src/strikelens/marketintel/schedule_plan.py`: due and missed jobs since the last completed job, times from the calendar (DST, early close)
 - [ ] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh, registered here as an empty step that T057 fills → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
 - [ ] T044 [US3] Commands `intel brief write`, `intel brief show` and `intel schedule run` in `src/strikelens/cli/intel.py`
+- [ ] T093 [US3] [unit] Brief page: `get_brief` and `list_briefs` in `src/strikelens/marketintel/api.py`, the Brief page in `src/strikelens/view/pages/brief.py` (rule 10, decisions Q29), its test TC-181 in `tests/unit/marketintel/test_view_brief.py`, and the Brief rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
 
 **Checkpoint**: All P1 stories work. The owner gets a brief each session day. US3-AS9 (a
 failed source) is complete at US7 (TC-134).
@@ -197,6 +231,7 @@ quadrants for sectors and industries.
 
 - [ ] T047 [US4] Rotation in `src/strikelens/marketintel/measures/rotation.py`: RS as a ratio of price relatives, re-weight of left-out periods, fewer than 22 sessions gives no score, momentum from the stored earlier score, ranks with the alphabetical tie rule, rank change, quadrant. Obey data-model.md `rotation_rank.rs_by_period`, `rotation_rank.weights_used`, `rotation_rank.periods_left_out`, `rotation_rank.rs_momentum`, `rotation_rank.rank`, `rotation_rank.rank_change` and `rotation_rank.quadrant`
 - [ ] T048 [US4] Add rotation to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
+- [ ] T094 [US4] Rotation page: `get_rotation` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/rotation.py`, and the Rotation rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
 
 **Checkpoint**: Rotation ranks are in the snapshot and the brief.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
@@ -225,6 +260,7 @@ events of TC-060 to TC-074.
 - [ ] T054 [P] [US5] Fed calendar file adapter in `src/strikelens/marketintel/adapters/fed_calendar_file.py`
 - [ ] T055 [P] [US5] Cboe VIX adapter in `src/strikelens/marketintel/adapters/cboe_vix.py` (contracts/source-ports.md, `SourceError` with the index code). Obey data-model.md `vix_value.index_code`
 - [ ] T056 [US5] Macro measures in `src/strikelens/marketintel/measures/macro.py`: as-of value with the release time in ET (decisions Q6), spreads, inversion state, carried yield, event status and the events window. Obey data-model.md `macro_view.inverted`, `macro_view.inverted_sessions`, `macro_view.below_zero_count`, `macro_event.kind`, `macro_event.status`, `macro_event.event_time_utc` and `macro_event.source`
+- [ ] T095 [US5] Macro page: `get_macro_value` and `get_macro_events` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/macro.py` (rule 9), and the Macro rows of TC-171, TC-175 and TC-180 (add the page to the built-page list). Do it after T057
 - [ ] T057 [US5] Source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py` (macro, Fed file and VIX parts, notices on failure; it fills the source-refresh step of T043), macro values and the VIX input of the regime in the analysis job, and the commands `intel sources refresh --macro --vix` and `intel macro calendar` in `src/strikelens/cli/intel.py`. The daily run sets data-model.md `snapshot.macro_point_in_time` to true when each macro value comes from a vintage
 
 **Checkpoint**: Macro data, the VIX feed and the events are in the snapshot, the brief and the
@@ -251,6 +287,7 @@ expected votes and posture (TC-040 to TC-047).
 - [ ] T059 [P] [US6] Cross-asset measures in `src/strikelens/marketintel/measures/crossasset.py`. Obey data-model.md `cross_asset_signal.asset` and `cross_asset_signal.value_date`
 - [ ] T060 [P] [US6] Posture in `src/strikelens/marketintel/measures/posture.py`: the votes of "Default limits", no vote for incomplete breadth, the minimum of 3 inputs. Obey data-model.md `risk_posture.result`, `risk_posture.votes` and `risk_posture.missing_inputs`
 - [ ] T061 [US6] Add cross-asset and posture to the analysis job in `src/strikelens/marketintel/jobs/analysis.py`
+- [ ] T096 [US6] Cross-asset and posture page: `get_cross_asset` and `get_posture` in `src/strikelens/marketintel/api.py`, the page in `src/strikelens/view/pages/crossasset.py`, and its rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
 
 **Checkpoint**: The risk posture is in the snapshot and the brief.
 Run the `reviewer` subagent on the phase diff and fix each blocker and major finding before
@@ -274,7 +311,7 @@ inputs (SC-005, TC-103); the read API answers by date, revision and as-of time.
 ### Implementation for User Story 8
 
 - [ ] T064 [US8] History build in `src/strikelens/marketintel/jobs/history.py`: one code path with the daily run, member intervals with the company on each date, late-input counts with the next-open cutoff, writes in batches with holds of 5 s or less (decisions Q8, Q10), the warm-up of 252 sessions, the rebuild with a new configuration version. If a macro series has no vintages for a date, set the snapshot flag and the notice `MACRO_NOT_POINT_IN_TIME`, and leave the macro inputs out of the posture for that date (FR-027a). Obey data-model.md `snapshot.macro_point_in_time`
-- [ ] T065 [US8] Read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): all functions, latest revision or the one known at `known_at`, `usable_from` and `created_at`, aware datetimes only, typed store errors, short read-only opens
+- [ ] T065 [US8] Read API in `src/strikelens/marketintel/api.py` (contracts/read-api.md): the functions that T090 and the page tasks did not add, latest revision or the one known at `known_at`, `usable_from` and `created_at`, aware datetimes only, typed store errors, short read-only opens
 - [ ] T066 [US8] Commands `intel history build` and `intel versions` in `src/strikelens/cli/intel.py`
 
 **Checkpoint**: Other features can read the regime history and all results.
@@ -304,6 +341,7 @@ percentiles and flags (TC-050 to TC-057).
 - [ ] T071 [P] [US7] Put/call file adapter in `src/strikelens/marketintel/adapters/putcall_file.py`: all rows or none, the line number of a bad row. Obey data-model.md `putcall_value.source`
 - [ ] T072 [US7] Sentiment measures in `src/strikelens/marketintel/measures/sentiment.py`: term structure with the 6-month fallback, equal values as contango, VIX percentile over 252, put/call MA and percentile, minimum history of 126, flags for the VIX and the put/call ratio. Obey data-model.md `sentiment_reading.term_state`, `sentiment_reading.vix_pct`, `sentiment_reading.pc_ma10`, `sentiment_reading.pc_pct` and `sentiment_reading.flags`
 - [ ] T073 [US7] Add the put/call part to the source refresh job in `src/strikelens/marketintel/jobs/sources_refresh.py`, sentiment to the analysis job and the history build, connect the stored term state to the posture input, and `intel sources refresh --putcall FILE` in `src/strikelens/cli/intel.py`
+- [ ] T097 [US7] Sentiment page in `src/strikelens/view/pages/sentiment.py` (`get_sentiment` in `src/strikelens/marketintel/api.py`), its test TC-186 in `tests/unit/marketintel/test_view_sentiment.py`, and the Sentiment rows of TC-171, TC-175 and TC-180 (add the page to the built-page list)
 - [ ] T074 [US7] [integration] Source failure (written after T073, because it needs the Cboe source of US5, the signals of US6 and the sentiment of US7) in the chain in `tests/integration/marketintel/test_source_failure.py`: TC-134 (features/schedule.feature). Deviation from constitution IV "before or together with the code" (tasks advice PO-3): the case needs the results of US5, US6 and US7; TC-133 (spec 001 failure) and TC-135 (step time-out) cover the failure path earlier
 
 **Checkpoint**: All user stories work alone.
@@ -315,14 +353,15 @@ the phase commit.
 ## Phase 11: Polish & Cross-Cutting Concerns
 
 - [ ] T075 [P] [integration] Full-size performance check in `tests/integration/marketintel/test_performance.py` (`@slow`): TC-111 (features/history.feature)
-- [ ] T076 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` case is bound
+- [ ] T076 [P] Run `scripts/check_traceability.py`: each automated TC of spec 002 is in exactly one test, each `@api` and `@ui` scenario is bound (checked for each scenario)
+- [ ] T098 [P] View final check: the built-page list holds all nine pages, and no row of TC-171, TC-175 or TC-180 is skipped (a test in `tests/ui/marketintel/test_view.py` that fails on any skip)
 - [ ] T077 [P] Coverage of `src/strikelens/marketintel/` is 80% or more; `ruff`, `ruff format --check` and `mypy --strict` pass
 - [ ] T078 [P] Update `docs/HANDOFF.md` and `docs/ROADMAP.md` with the spec 002 status, and record the spec 001 changes of T001 and T002 in `specs/001-market-data-platform/decisions.md`
 - [ ] T079 Constitution check on the code: no order path, "Not investment advice." on each brief and text output, Decimal for external values, source and `retrieved_at` on each stored external value, no secrets
 - [ ] T080 Run the `reviewer` subagent on the full spec 002 diff (in addition to the checkpoint reviews) and fix each blocker and major finding
 - [ ] T081 [P] Add the launchd agent example for `strikelens intel schedule run` with `KeepAlive` to `docs/` (quickstart Part B)
 - [ ] T082 Run quickstart.md Part A (automated checks) and fix each failure
-- [ ] T083 Owner checks with the real sources (not automated), quickstart.md Part B: TC-160, TC-161, TC-162, TC-163 (features/manual.feature). Record the results and update decision O-2
+- [ ] T083 Owner checks with the real sources (not automated), quickstart.md Part B: TC-160, TC-161, TC-162, TC-163 (features/manual.feature), and TC-178 (features/view.feature, Part B step 9). Record the results and update decision O-2
 
 ---
 
@@ -339,6 +378,8 @@ the phase commit.
 
 - **US1 (P1)**: needs only Foundational.
 - **US2 (P1)**: needs Foundational; it extends the US1 analysis job.
+- **US9 (P1), view foundation (Phase 4b)**: needs US1 and US2 (its first pages). Each later
+  story adds its page task (T093 to T097). T098 needs all of them.
 - **US3 (P1)**: needs US1 and US2 (the brief shows their sections; others show "Not available").
 - **US4 (P2)**: needs US1 (analysis job). TC-015 also needs the US2 breadth measures.
 - **US5 (P2)**: needs US1 and US3 (it fills the source-refresh step of the schedule loop).

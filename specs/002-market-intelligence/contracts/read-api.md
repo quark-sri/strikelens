@@ -90,7 +90,8 @@ class MacroValue:
 ## Functions
 
 Each function that reads results takes the keyword arguments `config_version: str | None =
-None` and `known_at: datetime | None = None` (shown as `**v`). `known_at` gives the latest
+None`, `known_at: datetime | None = None` and `busy_retry_seconds: Sequence[float] | None =
+None` (shown as `**v`; `None` uses the configured retries, `()` turns them off). `known_at` gives the latest
 revision made at or before that time; `None` gives the latest revision.
 
 ```python
@@ -130,6 +131,7 @@ A one-date read uses `start == end`.
 6. The functions only read. They never call a source and never start an analysis.
 7. Each call opens the `marketintel` store read-only and closes it before it returns (FR-060).
    When a writer holds the store too long, the call raises `StoreBusyError` after short retries
-   (research R15). A missing store file raises `StoreUnavailableError`.
+   (research R15). A caller can turn the retries off (`busy_retry_seconds=()`); the local view
+   does this, so a busy store gives `StoreBusyError` at once (decisions Q24). A missing store file raises `StoreUnavailableError`.
 8. `get_macro_events` with `as_of` gives the events as they were known at that time
    (`retrieved_at` ≤ `as_of`).
