@@ -191,21 +191,21 @@ its brief time (SC-001, TC-132).
 
 ### Tests for User Story 3 (write first, they must fail)
 
-- [ ] T034 [P] [US3] [unit] Brief rendering in `tests/unit/marketintel/test_brief_render.py`: TC-080, TC-081, TC-082, TC-083, TC-084 (features/brief.feature)
-- [ ] T035 [P] [US3] [integration] Brief job in `tests/integration/marketintel/test_brief_job.py`: TC-085, TC-086, TC-087, TC-088, TC-089, TC-092 (features/brief.feature)
-- [ ] T036 [P] [US3] [api] Bind the `@api` scenarios of features/brief.feature in `tests/contract/marketintel/test_brief_cli.py` with steps in `tests/contract/marketintel/steps/brief_steps.py`: TC-090, TC-091
-- [ ] T037 [P] [US3] [unit] Schedule plan in `tests/unit/marketintel/test_schedule_plan.py`: TC-130, TC-131 (features/schedule.feature)
-- [ ] T038 [P] [US3] [integration] Schedule loop in `tests/integration/marketintel/test_schedule.py`: TC-132, TC-133, TC-135, TC-136, TC-137, TC-138 (features/schedule.feature)
-- [ ] T039 [P] [US3] [api] Bind the `@api` scenario of features/schedule.feature in `tests/contract/marketintel/test_schedule_cli.py` with steps in `tests/contract/marketintel/steps/schedule_steps.py`: TC-139
+- [X] T034 [P] [US3] [unit] Brief rendering in `tests/unit/marketintel/test_brief_render.py`: TC-080, TC-081, TC-082, TC-083, TC-084 (features/brief.feature)
+- [X] T035 [P] [US3] [integration] Brief job in `tests/integration/marketintel/test_brief_job.py`: TC-085, TC-086, TC-087, TC-088, TC-089, TC-092 (features/brief.feature)
+- [X] T036 [P] [US3] [api] Bind the `@api` scenarios of features/brief.feature in `tests/contract/marketintel/test_brief_cli.py` with steps in `tests/contract/marketintel/steps/brief_steps.py`: TC-090, TC-091
+- [X] T037 [P] [US3] [unit] Schedule plan in `tests/unit/marketintel/test_schedule_plan.py`: TC-130, TC-131 (features/schedule.feature)
+- [X] T038 [P] [US3] [integration] Schedule loop in `tests/integration/marketintel/test_schedule.py`: TC-132, TC-133, TC-135, TC-136, TC-137, TC-138 (features/schedule.feature)
+- [X] T039 [P] [US3] [api] Bind the `@api` scenario of features/schedule.feature in `tests/contract/marketintel/test_schedule_cli.py` with steps in `tests/contract/marketintel/steps/schedule_steps.py`: TC-139
 
 ### Implementation for User Story 3
 
-- [ ] T040 [P] [US3] Brief renderer in `src/strikelens/marketintel/brief/render.py` and `brief/templates.py`: header and all seven sections from the snapshot types of T015 (later stories only fill the data), "Not available" lines, the rounding and line rules of contracts/brief.md, 800 words, `(+N more)`, early close and days-since lines, disclaimer. Obey data-model.md `brief.word_count`
-- [ ] T041 [US3] Brief job in `src/strikelens/marketintel/jobs/brief.py`: the last complete session, the wait rule of plan KDP 7 and decisions Q19 (background analysis step, checks each `check_seconds` plus the deadline, busy check counts as "no snapshot yet"), stale and late flags, versions, the file in `reports/briefs/`. Obey data-model.md `brief.version`, `brief.written_at`, `brief.late`, `brief.stale` and `brief.missing_data_date`
-- [ ] T042 [P] [US3] Schedule plan in `src/strikelens/marketintel/schedule_plan.py`: due and missed jobs since the last completed job, times from the calendar (DST, early close)
-- [ ] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh, registered here as an empty step that T057 fills → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
-- [ ] T044 [US3] Commands `intel brief write`, `intel brief show` and `intel schedule run` in `src/strikelens/cli/intel.py`
-- [ ] T093 [US3] [unit] Brief page: `get_brief` and `list_briefs` in `src/strikelens/marketintel/api.py`, the Brief page in `src/strikelens/view/pages/brief.py` (rule 10, decisions Q29), its test TC-181 in `tests/unit/marketintel/test_view_brief.py`, and the Brief rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the brief rows to `build_full_day` and the "brief page with version 1" part of the TC-176 step
+- [X] T040 [P] [US3] Brief renderer in `src/strikelens/marketintel/brief/render.py` and `brief/templates.py`: header and all seven sections from the snapshot types of T015 (later stories only fill the data), "Not available" lines, the rounding and line rules of contracts/brief.md, 800 words, `(+N more)`, early close and days-since lines, disclaimer. Obey data-model.md `brief.word_count`
+- [X] T041 [US3] Brief job in `src/strikelens/marketintel/jobs/brief.py`: the last complete session, the wait rule of plan KDP 7 and decisions Q19 (background analysis step, checks each `check_seconds` plus the deadline, busy check counts as "no snapshot yet"), stale and late flags, versions, the file in `reports/briefs/`. Obey data-model.md `brief.version`, `brief.written_at`, `brief.late`, `brief.stale` and `brief.missing_data_date`
+- [X] T042 [P] [US3] Schedule plan in `src/strikelens/marketintel/schedule_plan.py`: due and missed jobs since the last completed job, times from the calendar (DST, early close)
+- [X] T043 [US3] Schedule loop in `src/strikelens/cli/intel_schedule.py`: the after-close chain (spec 001 `run_refresh` → source refresh, registered here as an empty step that T057 fills → analysis) and the brief job through the step runner, time-outs, notices, stop condition, Sleeper (FR-055 to FR-060)
+- [X] T044 [US3] Commands `intel brief write`, `intel brief show` and `intel schedule run` in `src/strikelens/cli/intel.py`
+- [X] T093 [US3] [unit] Brief page: `get_brief` and `list_briefs` in `src/strikelens/marketintel/api.py`, the Brief page in `src/strikelens/view/pages/brief.py` (rule 10, decisions Q29), its test TC-181 in `tests/unit/marketintel/test_view_brief.py`, and the Brief rows of TC-171, TC-175 and TC-180 (add the page to the built-page list); add the brief rows to `build_full_day` and the "brief page with version 1" part of the TC-176 step
 
 **Checkpoint**: All P1 stories work. The owner gets a brief each session day. US3-AS9 (a
 failed source) is complete at US7 (TC-134).

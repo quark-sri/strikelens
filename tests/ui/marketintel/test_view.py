@@ -13,9 +13,8 @@ from tests.ui.marketintel.steps.view_steps import *  # noqa: F403
 FEATURE = "002-market-intelligence/features/view.feature"
 
 # The pages of the menu, in order. Each page task adds its name here (TC-182).
-BUILT_PAGES = ("Market data", "Regime", "Breadth", "Runs")
+BUILT_PAGES = ("Market data", "Regime", "Breadth", "Brief", "Runs")
 PAGE_TASK = {
-    "Brief": "T093",
     "Rotation": "T094",
     "Macro": "T095",
     "Cross-asset and posture": "T096",

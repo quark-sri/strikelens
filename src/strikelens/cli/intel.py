@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import functools
 import os
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import date, datetime
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, get_args
 
 import typer
 
+from strikelens.cli import data as data_cli
 from strikelens.cli.context import AppContext, ExitCode, echo_out, emit, fail, get_context
+from strikelens.cli.intel_schedule import ScheduleDeps, run_schedule
 from strikelens.config.marketdata import ConfigError
 from strikelens.config.marketintel import (
     IndexCode,
@@ -21,11 +23,19 @@ from strikelens.config.marketintel import (
     intel_config_path,
     load_config,
 )
-from strikelens.core.timeutil import format_eastern
-from strikelens.marketintel.domain import RunResult
+from strikelens.core.timeutil import format_eastern, to_eastern
+from strikelens.marketdata.api import CalendarReader
+from strikelens.marketintel.domain import RunResult, RunTrigger
 from strikelens.marketintel.jobs.analysis import AnalysisDeps, AnalysisOutcome, run_analysis
+from strikelens.marketintel.jobs.brief import (
+    BriefDeps,
+    FutureBriefDayError,
+    NoSnapshotError,
+    run_brief,
+)
 from strikelens.marketintel.measures.breadth import coverage_by_year
-from strikelens.marketintel.ports import CancelToken
+from strikelens.marketintel.ports import CancelToken, StepCancelled
+from strikelens.marketintel.schedule_plan import CalendarFactory, SessionCalendar
 from strikelens.marketintel.store import repositories as repo
 from strikelens.marketintel.store.db import (
     IntelStore,
@@ -383,3 +393,189 @@ def view(
     code = launcher(start_command(host, number))
     if code != 0:
         raise typer.Exit(code)
+
+
+# --- brief and schedule commands (T044) -------------------------------------------------------
+
+brief_app = typer.Typer(help="The morning brief.", no_args_is_help=True)
+intel_app.add_typer(brief_app, name="brief")
+schedule_app = typer.Typer(help="The schedule loop.", no_args_is_help=True)
+intel_app.add_typer(schedule_app, name="schedule")
+
+
+def _store_opener(
+    app: AppContext, config: MarketIntelConfig, busy: list[str], token: CancelToken | None = None
+) -> Callable[[bool], AbstractContextManager[IntelStore]]:
+    """``open_store(writer)``: a writer with the busy retries, or a reader with no retries."""
+    path = Path(config.store.path)
+
+    @contextmanager
+    def open_store(writer: bool) -> Iterator[IntelStore]:
+        if writer:
+            try:
+                store = open_with_retries(
+                    lambda: IntelStore.open(path, writer=True, clock=app.clock),
+                    config.schedule.busy_retry_seconds,
+                    app.sleeper,
+                    token,
+                )
+            except StoreBusyError as exc:
+                busy.append(str(exc))
+                raise
+        else:
+            store = IntelStore.open(path, writer=False, clock=app.clock)
+        try:
+            yield store
+        finally:
+            store.close()
+
+    return open_store
+
+
+def _analysis_runner(
+    app: AppContext, config: MarketIntelConfig, busy: list[str]
+) -> Callable[[date, CancelToken, RunTrigger], object]:
+    def analysis(day: date, cancel: CancelToken, trigger: RunTrigger) -> object:
+        deps = analyze_deps(app, config, busy, cancel)
+        return run_analysis(deps, day, trigger=trigger, cancel=cancel)
+
+    return analysis
+
+
+def _calendar_reader_factory(app: AppContext) -> CalendarFactory:
+    """A calendar-only reader. It needs no spec 001 store file, so a writer on that file does
+    not stop it (FR-059)."""
+
+    @contextmanager
+    def factory() -> Iterator[SessionCalendar]:
+        yield CalendarReader(app.get_calendar(), app.clock)
+
+    return factory
+
+
+def _brief_deps(app: AppContext, config: MarketIntelConfig, busy: list[str]) -> BriefDeps:
+    analysis = _analysis_runner(app, config, busy)
+    return BriefDeps(
+        config=config,
+        config_version=config_version(config),
+        reader_factory=_calendar_reader_factory(app),
+        open_store=_store_opener(app, config, busy),
+        clock=app.clock,
+        sleeper=app.sleeper,
+        step_runner=app.step_runner,
+        start_analysis=lambda day, cancel: analysis(day, cancel, RunTrigger.MANUAL),
+        output_dir=Path(config.brief.output_dir),
+    )
+
+
+@brief_app.command("write")
+def brief_write(
+    ctx: typer.Context,
+    day: Annotated[
+        str | None, typer.Option("--day", help="Brief day, YYYY-MM-DD. Default: today (Eastern).")
+    ] = None,
+) -> None:
+    """Write the brief of the day, or of DAY (FR-039 to FR-046a)."""
+    app = get_context(ctx)
+    config = load_intel_config(app)
+    brief_day = _parse_day(day)
+    busy: list[str] = []
+    try:
+        outcome = run_brief(_brief_deps(app, config, busy), brief_day, trigger=RunTrigger.MANUAL)
+    except FutureBriefDayError as exc:
+        fail(ExitCode.USAGE, f"no brief written: {exc}")
+    except NoSnapshotError as exc:
+        fail(ExitCode.FAILED, f"no brief written: {exc}")
+    except StoreBusyError as exc:
+        fail(ExitCode.LOCKED, f"intel store busy after the retries: {exc}")
+    except Exception as exc:
+        fail(ExitCode.FAILED, f"brief failed: {exc}")
+    if outcome.result is RunResult.MARKET_CLOSED:
+        echo_out([f"market closed: {outcome.brief_day} is not a session; no brief written"])
+        return
+    if outcome.content is not None:
+        typer.echo(outcome.content.rstrip("\n"))
+    if outcome.late or outcome.stale:
+        raise typer.Exit(int(ExitCode.PARTIAL))
+
+
+@brief_app.command("show")
+def brief_show(
+    ctx: typer.Context,
+    day: Annotated[
+        str | None, typer.Option("--day", help="Brief day, YYYY-MM-DD. Default: today (Eastern).")
+    ] = None,
+    version: Annotated[
+        int | None, typer.Option("--version", help="Version number. Default: the latest.")
+    ] = None,
+) -> None:
+    """Print the stored brief of the day exactly as it was written (FR-046a)."""
+    app = get_context(ctx)
+    config = load_intel_config(app)
+    brief_day = _parse_day(day) or to_eastern(app.clock.now()).date()
+    content: str | None = None
+    with _read_store(config, app) as store:
+        if store is not None:
+            if version is None:
+                row = repo.latest_brief(store, brief_day)
+            else:
+                rows = store.query(
+                    "SELECT content FROM brief WHERE brief_day = ? AND version = ?",
+                    [brief_day, version],
+                )
+                row = {"content": rows[0][0]} if rows else None
+            content = None if row is None else str(row["content"])
+    if content is None:
+        what = f"version {version} of the brief" if version is not None else "the brief"
+        fail(ExitCode.PARTIAL, f"no stored brief: {what} of {brief_day} does not exist")
+    typer.echo(content.rstrip("\n"))
+
+
+@schedule_app.command("run")
+def schedule_run(ctx: typer.Context) -> None:
+    """Run the schedule loop: the after-close job and the brief job (FR-052 to FR-060)."""
+    app = get_context(ctx)
+    config = load_intel_config(app)
+    busy: list[str] = []
+    sources = app.config().sources
+    if sources.alpaca is None:
+        fail(
+            ExitCode.CONFIG,
+            "configuration error: sources.alpaca is not set, so the after-close delay is unknown",
+        )
+    delay = sources.alpaca.min_delay_minutes
+    analysis = _analysis_runner(app, config, busy)
+    brief_deps = _brief_deps(app, config, busy)
+
+    def marketdata_refresh(cancel: CancelToken) -> object:
+        # A locked store exits with typer.Exit in ``writer_store``: the step fails.
+        try:
+            report = data_cli.run_daily_refresh(app, lambda: cancel.cancelled)
+        except data_cli.RefreshCancelledError as exc:
+            raise StepCancelled(str(exc)) from exc
+        if report.result == "failed":
+            raise RuntimeError(report.error or "the market data refresh failed")
+        return report
+
+    deps = ScheduleDeps(
+        config=config,
+        config_version=config_version(config),
+        reader_factory=_calendar_reader_factory(app),
+        store_path=Path(config.store.path),
+        open_store=_store_opener(app, config, busy),
+        clock=app.clock,
+        sleeper=app.sleeper,
+        step_runner=app.step_runner,
+        after_close_delay=timedelta(minutes=delay),
+        marketdata_refresh=marketdata_refresh,
+        sources_refresh=lambda cancel: None,  # T057 fills this step
+        analysis=analysis,
+        brief=lambda day, trigger: run_brief(brief_deps, day, trigger=trigger),
+        echo=typer.echo,
+        max_checks=app.max_checks,
+    )
+    echo_out(["Schedule loop started. Press Ctrl-C to stop."])
+    try:
+        run_schedule(deps)
+    except KeyboardInterrupt:
+        echo_out(["Schedule loop stopped."])

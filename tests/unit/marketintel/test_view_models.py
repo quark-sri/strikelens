@@ -37,9 +37,8 @@ from strikelens.view.model import PageModel
 from strikelens.view.pages import build_page
 from tests.fakes import FakeClock
 
-BUILT_PAGES = ("Market data", "Regime", "Breadth", "Runs")
+BUILT_PAGES = ("Market data", "Regime", "Breadth", "Brief", "Runs")
 PAGE_TASK = {
-    "Brief": "T093",
     "Rotation": "T094",
     "Macro": "T095",
     "Cross-asset and posture": "T096",
@@ -136,6 +135,21 @@ class FakeRun:
     counts: dict[str, int]
 
 
+@dataclass(frozen=True)
+class FakeBrief:
+    brief_day: date
+    version: int
+    data_date: date
+    written_at: datetime
+    late: bool
+    stale: bool
+    config_version: str = "cfg1"
+    run_id: str = "01JBRIEF"
+    missing_data_date: date | None = None
+    content: str = "Brief text."
+    word_count: int = 2
+
+
 @dataclass
 class FakeIntel:
     """A fake read API of spec 002. The first call raises ``error`` when it is set."""
@@ -146,6 +160,7 @@ class FakeIntel:
     changes: tuple[RegimeChange, ...] = ()
     breadth: dict[str, tuple[BreadthResult, ...]] = field(default_factory=dict)
     runs: tuple[FakeRun, ...] = ()
+    briefs: tuple[FakeBrief, ...] = ()
     error: Exception | None = None
     version: str = "cfg1"
     retries: list[Any] = field(default_factory=list)
@@ -214,6 +229,25 @@ class FakeIntel:
     ) -> tuple[BreadthResult, ...]:
         self._enter("get_breadth", busy_retry_seconds)
         return tuple(b for b in self.breadth.get(index_code, ()) if start <= b.data_date <= end)
+
+    def list_briefs(
+        self, start: date, end: date, *, busy_retry_seconds: Sequence[float] | None = None
+    ) -> tuple[FakeBrief, ...]:
+        self._enter("list_briefs", busy_retry_seconds)
+        return tuple(b for b in self.briefs if start <= b.brief_day <= end)
+
+    def get_brief(
+        self,
+        brief_day: date,
+        *,
+        version: int | None = None,
+        busy_retry_seconds: Sequence[float] | None = None,
+    ) -> FakeBrief | None:
+        self._enter("get_brief", busy_retry_seconds)
+        found = [b for b in self.briefs if b.brief_day == brief_day]
+        if version is not None:
+            found = [b for b in found if b.version == version]
+        return max(found, key=lambda b: b.version) if found else None
 
     def list_runs(
         self,
@@ -362,6 +396,14 @@ def _full_day(tmp_path: Path) -> tuple[ViewSources, FakeIntel, FakeReader, list[
             "SP500": tuple(_breadth(d, "SP500", 4000 + 70 * i) for i, d in enumerate(last5)),
             "NDX": tuple(_breadth(d, "NDX", 900 + 10 * i) for i, d in enumerate(last5)),
         },
+        briefs=(
+            FakeBrief(
+                date(2026, 3, 11), 1, DAY, datetime(2026, 3, 11, 13, 0, tzinfo=UTC), False, False
+            ),
+            FakeBrief(
+                date(2026, 3, 11), 2, DAY, datetime(2026, 3, 11, 15, 0, tzinfo=UTC), True, True
+            ),
+        ),
         runs=(
             FakeRun(
                 "01JRUN",
@@ -451,7 +493,19 @@ def _table(model: PageModel, name: str) -> Any:
             },
             ("STALE_DATA: stale SPY",),
         ),
-        ("Brief", {}, ()),
+        (
+            "Brief",
+            {
+                "brief day": "2026-03-11",
+                "version": "2",
+                "data date": "2026-03-10",
+                "configuration version": "cfg1",
+                "run ID": "01JBRIEF",
+                "late": "True",
+                "stale": "True",
+            },
+            (),
+        ),
         ("Runs", {}, ()),
     ],
 )
@@ -716,6 +770,22 @@ def test_page_tables_hold_the_read_values(tmp_path: Path, page: str) -> None:
         assert series["SP500"][-1] == (DAY, 4280)
         assert series["SP500"][0] == (days[-5], 4000)
         assert series["NDX"][-1] == (DAY, 940)
+    elif page == "Brief":
+        table = _table(model, "Brief versions")
+        assert len(table.rows) == 2
+        assert table.rows[0] == (
+            date(2026, 3, 11),
+            1,
+            DAY,
+            datetime(2026, 3, 11, 13, 0, tzinfo=UTC),
+            False,
+            False,
+            False,
+        )
+        assert table.rows[1][1] == 2
+        assert table.rows[1][-1] is True  # the latest version is the one shown
+        assert model.messages == ("Brief text.",)
+        assert model.charts == ()
     elif page == "Runs":
         table = _table(model, "Runs")
         assert len(table.rows) == 2

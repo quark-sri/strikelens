@@ -101,11 +101,13 @@ def _start(ui_app: UiApp) -> AppTest:
     )
 )
 def _open_each(ui_app: UiApp) -> None:
-    # The brief page is not built yet (T093): its step is added in that task.
     for day in (date(2026, 3, 10), date(2026, 3, 9)):
         for page in _pages():
             app = ui_app.open(page, day)
             assert not app.exception
+    app = ui_app.open("Brief", date(2026, 3, 10))
+    app.sidebar.number_input[0].set_value(1).run()
+    assert not app.exception
     app = ui_app.open("Regime", date(2026, 3, 12))
     assert not app.exception
 
@@ -141,10 +143,12 @@ def _tables(opened: Opened) -> None:
 def _header(opened: Opened) -> None:
     expected = "  \n".join(f"**{label}**: {value}" for label, value in opened.model.header)
     markdown = [m.value for m in opened.app.markdown]
-    if opened.model.header:
-        assert expected in markdown
+    if opened.model.page == "Runs":  # decisions Q21: the Runs page has no header
+        assert not opened.model.header
+        assert not [m for m in markdown if m.startswith("**")]
     else:
-        assert not [m for m in markdown if m.startswith("**")]  # the Runs page has no header
+        assert opened.model.header
+        assert expected in markdown
 
 
 @then(parsers.parse('the page ends with "{text}"'))

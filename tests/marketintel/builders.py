@@ -246,10 +246,14 @@ class IntelStoreBuilder:
     ) -> tuple[date, int]:
         """Write briefs of ``brief_day`` up to ``version`` (default 1). Return (day, version).
 
-        The repository numbers the versions, so earlier versions are written first.
+        The repository numbers the versions. A call writes only the versions after the last
+        stored one, so a second call can write a version with other flags.
         """
         target = version or 1
-        last = 0
+        existing = self.store.one(
+            "SELECT coalesce(max(version), 0) FROM brief WHERE brief_day = ?", [brief_day]
+        )
+        last = int(existing[0]) if existing else 0
         while last < target:
             rid = self.run(kind=RunKind.BRIEF, config_version=config_version, data_date=data_date)
             last = repo.insert_brief(
@@ -326,9 +330,10 @@ class FullDay:
 def build_full_day(tmp_path: Path, clock: FakeClock) -> FullDay:
     """The named state "full day": bars of SPY for each session from 2026-01-27 to 2026-03-10,
     and one snapshot of 2026-03-10 (revision 2, run ID "01JRUN", version "cfg1") with the
-    regime and the breadth of SP500 and NDX, and two runs.
+    regime and the breadth of SP500 and NDX, two runs, and two versions of the brief of
+    2026-03-11 (for data date 2026-03-10).
 
-    The pages of the brief, rotation, macro, cross-asset and sentiment add their rows later.
+    The pages of the rotation, macro, cross-asset and sentiment add their rows later.
     """
     days = tuple(s.day for s in XnysCalendar().sessions(FULL_DAY_FIRST, FULL_DAY))
     closes = [Decimal("601.30") + Decimal("0.25") * i for i in range(len(days))]
@@ -351,6 +356,12 @@ def build_full_day(tmp_path: Path, clock: FakeClock) -> FullDay:
             regime=True,
             breadth=("SP500", "NDX"),
             run_id="01JRUN",
+        )
+        # The brief of 2026-03-11 for data date 2026-03-10: version 1 on time, version 2 late
+        # and stale (features/view.feature, TC-181).
+        builder.brief(date(2026, 3, 11), 1, data_date=FULL_DAY, config_version="cfg1")
+        builder.brief(
+            date(2026, 3, 11), 2, data_date=FULL_DAY, config_version="cfg1", late=True, stale=True
         )
     finally:
         store.close()

@@ -12,7 +12,7 @@ from strikelens.view.model import FOOTER
 from strikelens.view.pages import PAGES
 
 # The pages that are built, in the order of the menu (rule 8). Each page task adds its name.
-BUILT_PAGES = ("Market data", "Regime", "Breadth", "Runs")
+BUILT_PAGES = ("Market data", "Regime", "Breadth", "Brief", "Runs")
 SNAPSHOT_PAGES = ("Regime", "Breadth")
 DATE_KEY = "picked_date"
 
@@ -37,10 +37,15 @@ def main() -> None:
     symbol: str | None = None
     if page == "Market data":
         symbol = st.sidebar.text_input("Symbol", value=src.benchmark).strip().upper()
+    version: int | None = None
+    if page == "Brief":
+        # 0 means the latest version.
+        chosen = int(st.sidebar.number_input("Version", min_value=0, step=1, value=0))
+        version = chosen or None
     if isinstance(latest, Message) and page in SNAPSHOT_PAGES:
         _show_lines(page, latest.lines)
         return
-    data = read_page(src, page, day, symbol=symbol or None)
+    data = read_page(src, page, day, symbol=symbol or None, version=version)
     if isinstance(data, Message):
         _show_lines(page, data.lines)
         return
