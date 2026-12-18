@@ -12,8 +12,25 @@ from strikelens.view.model import FOOTER
 from strikelens.view.pages import PAGES
 
 # The pages that are built, in the order of the menu (rule 8). Each page task adds its name.
-BUILT_PAGES = ("Market data", "Regime", "Breadth", "Brief", "Runs")
-SNAPSHOT_PAGES = ("Regime", "Breadth")
+BUILT_PAGES = (
+    "Market data",
+    "Regime",
+    "Breadth",
+    "Rotation",
+    "Macro",
+    "Cross-asset and posture",
+    "Sentiment",
+    "Brief",
+    "Runs",
+)
+SNAPSHOT_PAGES = (
+    "Regime",
+    "Breadth",
+    "Rotation",
+    "Macro",
+    "Cross-asset and posture",
+    "Sentiment",
+)
 DATE_KEY = "picked_date"
 
 

@@ -26,24 +26,30 @@ from strikelens.marketintel import api as _intel_api
 from strikelens.marketintel.api import StoreBusyError, StoreUnavailableError
 from strikelens.marketintel.domain import (
     BreadthResult,
+    MacroEvent,
     MarketSnapshot,
     Regime,
     RegimeChange,
 )
+from strikelens.view.snapshot_data import CrossAssetData, MacroData, RotationData, SentimentData
 
 __all__ = [
     "SESSION_LIMIT",
     "BreadthData",
     "BriefData",
     "BriefVersion",
+    "CrossAssetData",
     "IntelApi",
+    "MacroData",
     "MarketDataPage",
     "MarketReader",
     "Message",
     "PageData",
     "RegimeData",
+    "RotationData",
     "RunRow",
     "RunsData",
+    "SentimentData",
     "ViewSources",
     "clock_date",
     "default_date",
@@ -130,6 +136,15 @@ class IntelApi(Protocol):
         known_at: datetime | None = None,
         busy_retry_seconds: Sequence[float] | None = None,
     ) -> MarketSnapshot | None: ...
+
+    def get_macro_events(
+        self,
+        start: date,
+        end: date,
+        *,
+        as_of: datetime | None = None,
+        busy_retry_seconds: Sequence[float] | None = None,
+    ) -> tuple[MacroEvent, ...]: ...
 
     def get_regime_history(
         self,
@@ -277,7 +292,17 @@ class BriefData:
     stale: bool
 
 
-PageData = MarketDataPage | RegimeData | BreadthData | BriefData | RunsData
+PageData = (
+    MarketDataPage
+    | RegimeData
+    | BreadthData
+    | BriefData
+    | RunsData
+    | RotationData
+    | MacroData
+    | CrossAssetData
+    | SentimentData
+)
 
 
 class _StopRead(Exception):
@@ -331,6 +356,14 @@ def read_page(
             return _regime(src, snapshot, day)
         if page == "Breadth":
             return _breadth(src, snapshot, day)
+        if page == "Rotation":
+            return RotationData(snapshot)
+        if page == "Macro":
+            return _macro(src, snapshot)
+        if page == "Cross-asset and posture":
+            return CrossAssetData(snapshot)
+        if page == "Sentiment":
+            return SentimentData(snapshot)
     except _StopRead as stop:
         return Message(stop.lines)
     except StoreBusyError:
@@ -399,6 +432,17 @@ def _regime(src: ViewSources, snapshot: MarketSnapshot, day: date) -> RegimeData
     history = src.intel.get_regime_history(start, day, busy_retry_seconds=_NO_RETRY)
     changes = src.intel.get_regime_changes(start, day, busy_retry_seconds=_NO_RETRY)
     return RegimeData(snapshot, history[-SESSION_LIMIT:], changes, bars, bars_error)
+
+
+def _macro(src: ViewSources, snapshot: MarketSnapshot) -> MacroData:
+    """The macro items and the events from the data date to 30 days later (rule 9)."""
+    events = src.intel.get_macro_events(
+        snapshot.data_date,
+        snapshot.data_date + timedelta(days=30),
+        as_of=snapshot.usable_from,
+        busy_retry_seconds=_NO_RETRY,
+    )
+    return MacroData(snapshot, events)
 
 
 def _breadth(src: ViewSources, snapshot: MarketSnapshot, day: date) -> BreadthData:

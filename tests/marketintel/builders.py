@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -163,6 +163,7 @@ class IntelStoreBuilder:
         regime: bool = False,
         breadth: Sequence[str] = (),
         posture: str | None = None,
+        rows: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
         run_id: str | None = None,
     ) -> SnapshotKey:
         """Write one snapshot with its run and the optional result rows. Return its key."""
@@ -200,6 +201,8 @@ class IntelStoreBuilder:
                 key,
                 [{"result": posture, "total": 0, "votes": [], "missing_inputs": []}],
             )
+        for table, table_rows in (rows or {}).items():
+            repo.insert_results(self.store, table, key, table_rows)
         return key
 
     def snapshot_with_revisions(
@@ -327,6 +330,91 @@ class FullDay:
     sessions: tuple[date, ...]
 
 
+def _page_rows() -> dict[str, list[dict[str, Any]]]:
+    """Rows of the rotation, macro, cross-asset, sentiment and posture pages of "full day"."""
+    day = FULL_DAY
+
+    def rotation(kind: str, symbol: str, rank: int, quadrant: str) -> dict[str, Any]:
+        return {
+            "group_kind": kind,
+            "symbol": symbol,
+            "rs_by_period": {"20": 1.5 - rank * 0.4, "60": 2.0 - rank * 0.5},
+            "weights_used": {"20": 0.5, "60": 0.5},
+            "periods_left_out": [],
+            "rs_score": 1.75 - rank * 0.45,
+            "rs_momentum": 0.6 - rank * 0.3,
+            "rank": rank,
+            "rank_change": None if rank == 1 else 1,
+            "quadrant": quadrant,
+        }
+
+    def asset(name: str, instrument: str, value: str) -> dict[str, Any]:
+        return {
+            "asset": name,
+            "instrument": instrument,
+            "value": Decimal(value),
+            "trend_state": "uptrend",
+            "change_by_period": {"21": 0.5, "63": 1.25},
+            "value_date": day,
+            "notices": [],
+        }
+
+    return {
+        "rotation_rank": [
+            rotation("sector", "XLE", 1, "leading"),
+            rotation("sector", "XLK", 2, "weakening"),
+            rotation("sector", "XLU", 3, "lagging"),
+            rotation("industry", "SMH", 1, "leading"),
+        ],
+        "macro_view": [
+            {
+                "item": "dgs10",
+                "value": Decimal("4.250000"),
+                "value_date": date(2026, 3, 9),
+                "release_date": day,
+                "change": Decimal("0.010000"),
+                "inverted": None,
+                "inverted_sessions": 0,
+                "below_zero_count": 0,
+                "notices": [],
+            },
+            {
+                "item": "t10y2y",
+                "value": Decimal("-0.150000"),
+                "value_date": date(2026, 3, 9),
+                "release_date": day,
+                "change": Decimal("-0.020000"),
+                "inverted": True,
+                "inverted_sessions": 12,
+                "below_zero_count": 12,
+                "notices": [],
+            },
+        ],
+        "cross_asset_signal": [
+            asset("dollar", "UUP", "28.100000"),
+            asset("bonds", "TLT", "92.400000"),
+            asset("gold", "GLD", "190.100000"),
+            asset("oil", "USO", "71.300000"),
+        ],
+        "sentiment_reading": [
+            {
+                "vix_9d": Decimal("15.100000"),
+                "vix_30d": Decimal("16.200000"),
+                "vix_3m": Decimal("18.300000"),
+                "vix_6m": Decimal("19.400000"),
+                "term_state": "contango",
+                "vix_ratio_30d_3m": 0.885,
+                "vix_pct": 41.25,
+                "pc_ratio": Decimal("0.910000"),
+                "pc_ma10": 0.905,
+                "pc_pct": 55.5,
+                "flags": [],
+                "notices": [],
+            }
+        ],
+    }
+
+
 def build_full_day(tmp_path: Path, clock: FakeClock) -> FullDay:
     """The named state "full day": bars of SPY for each session from 2026-01-27 to 2026-03-10,
     and one snapshot of 2026-03-10 (revision 2, run ID "01JRUN", version "cfg1") with the
@@ -352,10 +440,52 @@ def build_full_day(tmp_path: Path, clock: FakeClock) -> FullDay:
             FULL_DAY,
             "cfg1",
             2,
-            sections={"regime": "ok", "breadth": "ok"},
+            sections={
+                "regime": "ok",
+                "breadth": "ok",
+                "rotation": "ok",
+                "macro": "ok",
+                "cross_asset": "ok",
+                "sentiment": "ok",
+            },
             regime=True,
             breadth=("SP500", "NDX"),
+            posture="risk_on",
+            rows=_page_rows(),
             run_id="01JRUN",
+        )
+        # The next Fed meeting and one release, known at the data date (rule 9).
+        repo.replace_macro_events(
+            store,
+            "fred",
+            [
+                {
+                    "event_id": "fred-cpi-2026-03-12",
+                    "kind": "release",
+                    "series_id": "CPIAUCSL",
+                    "event_date": date(2026, 3, 12),
+                    "event_time_utc": None,
+                    "scheduled": True,
+                    "status": "scheduled",
+                    "retrieved_at": datetime(2026, 3, 10, 12, 0, tzinfo=UTC),
+                }
+            ],
+        )
+        repo.replace_macro_events(
+            store,
+            "fed_calendar_file",
+            [
+                {
+                    "event_id": "fed-2026-03-18",
+                    "kind": "fed_meeting",
+                    "series_id": None,
+                    "event_date": date(2026, 3, 18),
+                    "event_time_utc": None,
+                    "scheduled": True,
+                    "status": "scheduled",
+                    "retrieved_at": datetime(2026, 3, 10, 12, 0, tzinfo=UTC),
+                }
+            ],
         )
         # The brief of 2026-03-11 for data date 2026-03-10: version 1 on time, version 2 late
         # and stale (features/view.feature, TC-181).

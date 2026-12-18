@@ -59,7 +59,7 @@ def test_brief_page_shows_the_chosen_version(
     assert model.messages == ("Brief text.",)  # the content as stored
 
 
-@pytest.mark.tc("TC-181")
+@pytest.mark.tc("support")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("day", "version", "line"),
@@ -92,7 +92,7 @@ def _stale_sources(tmp_path: Path):  # type: ignore[no-untyped-def]
     return _sources(tmp_path, intel, FakeReader(_bars([d09]), calls))
 
 
-@pytest.mark.tc("TC-181")
+@pytest.mark.tc("support")
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("picked", "brief_day", "version"),
@@ -113,7 +113,7 @@ def test_brief_page_after_a_stale_brief(
     assert (data.brief_day, data.shown, data.data_date) == (brief_day, version, picked)
 
 
-@pytest.mark.tc("TC-181")
+@pytest.mark.tc("support")
 @pytest.mark.unit
 def test_brief_page_header(tmp_path: Path) -> None:
     # Given the brief of 2026-03-11 with versions 1 and 2

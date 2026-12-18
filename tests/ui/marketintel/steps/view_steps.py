@@ -136,7 +136,10 @@ def _tables(opened: Opened) -> None:
     for frame, table in zip(frames, opened.model.tables, strict=True):
         assert len(frame) > 0
         assert list(frame.columns) == list(table.columns)
-        assert _frame_text(frame) == _model_text(table.rows)
+        assert _frame_text(frame) == _model_text(table.rows), (
+            _frame_text(frame),
+            _model_text(table.rows),
+        )
 
 
 @then("the rendered header equals the header of the page model")

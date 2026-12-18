@@ -27,6 +27,7 @@ from strikelens.marketintel.domain import (
     BreadthResult,
     ConfigVersionInfo,
     CrossAssetSignal,
+    MacroEvent,
     MacroItem,
     MarketSnapshot,
     Notice,
@@ -67,6 +68,7 @@ __all__ = [
     "StoreUnavailableError",
     "get_breadth",
     "get_brief",
+    "get_macro_events",
     "get_regime",
     "get_regime_changes",
     "get_regime_history",
@@ -494,6 +496,40 @@ def get_snapshot(
     with _read(config_version, busy_retry_seconds) as (store, version):
         row = repo.latest_snapshot(store, data_date, version, at_or_before=known_at)
         return None if row is None else _snapshot(store, row)
+
+
+def _macro_event(row: Mapping[str, Any]) -> MacroEvent:
+    return MacroEvent(
+        event_id=row["event_id"],
+        kind=row["kind"],
+        series_id=row["series_id"],
+        event_date=row["event_date"],
+        event_time_utc=None if row["event_time_utc"] is None else _utc(row["event_time_utc"]),
+        scheduled=row["scheduled"],
+        status=row["status"],
+        source=row["source"],
+        retrieved_at=_utc(row["retrieved_at"]),
+    )
+
+
+def get_macro_events(
+    start: date,
+    end: date,
+    *,
+    as_of: datetime | None = None,
+    busy_retry_seconds: Sequence[float] | None = None,
+) -> tuple[MacroEvent, ...]:
+    """The events from ``start`` to ``end``, by date. With ``as_of``, only the events that the
+    store knew at that time (``retrieved_at`` is not after ``as_of``)."""
+    with _read(None, busy_retry_seconds) as (store, _version):
+        rows = repo.macro_events(store)
+    found = [
+        _macro_event(r)
+        for r in rows
+        if start <= r["event_date"] <= end
+        and (as_of is None or _utc(r["retrieved_at"]) <= _utc(as_of))
+    ]
+    return tuple(sorted(found, key=lambda e: (e.event_date, e.event_id)))
 
 
 def get_regime(
