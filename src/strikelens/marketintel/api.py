@@ -27,6 +27,7 @@ from strikelens.marketintel.domain import (
     BreadthResult,
     ConfigVersionInfo,
     CrossAssetSignal,
+    MacroEvent,
     MacroItem,
     MarketSnapshot,
     Notice,
@@ -59,17 +60,23 @@ from strikelens.marketintel.store.repositories import SnapshotKey
 
 __all__ = [
     "BreadthResult",
+    "BriefInfo",
+    "BriefRecord",
     "ConfigVersionInfo",
     "RunInfo",
     "StoreBusyError",
     "StoreUnavailableError",
     "get_breadth",
+    "get_brief",
+    "get_macro_events",
     "get_regime",
     "get_regime_changes",
     "get_regime_history",
     "get_snapshot",
     "latest_data_date",
+    "list_briefs",
     "list_runs",
+    "snapshot_from_row",
     "use_store",
 ]
 
@@ -87,6 +94,29 @@ class RunInfo:
     ended_at: datetime | None
     result: RunResult | None
     counts: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class BriefInfo:
+    """One row of data-model.md "brief" without the content."""
+
+    brief_day: date
+    version: int
+    data_date: date
+    written_at: datetime
+    late: bool
+    stale: bool
+
+
+@dataclass(frozen=True)
+class BriefRecord(BriefInfo):
+    """One row of data-model.md "brief" (the "Brief" of contracts/read-api.md)."""
+
+    config_version: str = ""
+    run_id: str = ""
+    missing_data_date: date | None = None
+    content: str = ""
+    word_count: int = 0
 
 
 # --- The target store -----------------------------------------------------------------------
@@ -373,7 +403,11 @@ def _usable_from(data_date: date) -> datetime:
     return _md.session_open_close(day)[0]
 
 
-def _snapshot(store: IntelStore, row: Mapping[str, Any]) -> MarketSnapshot:
+def snapshot_from_row(
+    store: IntelStore, row: Mapping[str, Any], *, benchmark: str
+) -> MarketSnapshot:
+    """Build a snapshot from a stored ``snapshot`` row, read through ``store``. ``benchmark``
+    picks the regime notices. It does not use the target store."""
     key = SnapshotKey(row["data_date"], row["config_version"], row["revision"])
     notices = _notices(row["notices"])
 
@@ -392,9 +426,7 @@ def _snapshot(store: IntelStore, row: Mapping[str, Any]) -> MarketSnapshot:
         created_at=_utc(row["created_at"]),
         usable_from=_usable_from(key.data_date),
         source_as_of=_utc(row["source_as_of"]),
-        regime=_regime(regime_rows[0], notices, _current_target().benchmark)
-        if regime_rows
-        else None,
+        regime=_regime(regime_rows[0], notices, benchmark) if regime_rows else None,
         breadth=tuple(_breadth(r) for r in rows("breadth")),
         rotation=tuple(_rotation(r) for r in rows("rotation_rank")),
         cross_asset=tuple(_cross_asset(r) for r in rows("cross_asset_signal")),
@@ -404,6 +436,38 @@ def _snapshot(store: IntelStore, row: Mapping[str, Any]) -> MarketSnapshot:
         sections=statuses,
         notices=notices,
         section_reasons=reasons,
+    )
+
+
+def _snapshot(store: IntelStore, row: Mapping[str, Any]) -> MarketSnapshot:
+    return snapshot_from_row(store, row, benchmark=_current_target().benchmark)
+
+
+def _brief_info(row: Mapping[str, Any]) -> BriefInfo:
+    return BriefInfo(
+        brief_day=row["brief_day"],
+        version=int(row["version"]),
+        data_date=row["data_date"],
+        written_at=_utc(row["written_at"]),
+        late=bool(row["late"]),
+        stale=bool(row["stale"]),
+    )
+
+
+def _brief(row: Mapping[str, Any]) -> BriefRecord:
+    info = _brief_info(row)
+    return BriefRecord(
+        brief_day=info.brief_day,
+        version=info.version,
+        data_date=info.data_date,
+        written_at=info.written_at,
+        late=info.late,
+        stale=info.stale,
+        config_version=row["config_version"],
+        run_id=row["run_id"],
+        missing_data_date=row["missing_data_date"],
+        content=row["content"],
+        word_count=int(row["word_count"]),
     )
 
 
@@ -432,6 +496,40 @@ def get_snapshot(
     with _read(config_version, busy_retry_seconds) as (store, version):
         row = repo.latest_snapshot(store, data_date, version, at_or_before=known_at)
         return None if row is None else _snapshot(store, row)
+
+
+def _macro_event(row: Mapping[str, Any]) -> MacroEvent:
+    return MacroEvent(
+        event_id=row["event_id"],
+        kind=row["kind"],
+        series_id=row["series_id"],
+        event_date=row["event_date"],
+        event_time_utc=None if row["event_time_utc"] is None else _utc(row["event_time_utc"]),
+        scheduled=row["scheduled"],
+        status=row["status"],
+        source=row["source"],
+        retrieved_at=_utc(row["retrieved_at"]),
+    )
+
+
+def get_macro_events(
+    start: date,
+    end: date,
+    *,
+    as_of: datetime | None = None,
+    busy_retry_seconds: Sequence[float] | None = None,
+) -> tuple[MacroEvent, ...]:
+    """The events from ``start`` to ``end``, by date. With ``as_of``, only the events that the
+    store knew at that time (``retrieved_at`` is not after ``as_of``)."""
+    with _read(None, busy_retry_seconds) as (store, _version):
+        rows = repo.macro_events(store)
+    found = [
+        _macro_event(r)
+        for r in rows
+        if start <= r["event_date"] <= end
+        and (as_of is None or _utc(r["retrieved_at"]) <= _utc(as_of))
+    ]
+    return tuple(sorted(found, key=lambda e: (e.event_date, e.event_id)))
 
 
 def get_regime(
@@ -531,3 +629,29 @@ def list_runs(
             )
             for r in rows
         )
+
+
+def get_brief(
+    brief_day: date,
+    *,
+    version: int | None = None,
+    busy_retry_seconds: Sequence[float] | None = None,
+) -> BriefRecord | None:
+    """The brief of ``brief_day``: the latest version, or the chosen ``version``. None when
+    there is no such brief."""
+    with _read(None, busy_retry_seconds) as (store, _version):
+        rows = repo.briefs(store, brief_day, brief_day)
+        if version is not None:
+            rows = [r for r in rows if r["version"] == version]
+        return _brief(rows[-1]) if rows else None
+
+
+def list_briefs(
+    start: date,
+    end: date,
+    *,
+    busy_retry_seconds: Sequence[float] | None = None,
+) -> tuple[BriefInfo, ...]:
+    """The briefs with a brief day from ``start`` to ``end``, in day and version order."""
+    with _read(None, busy_retry_seconds) as (store, _version):
+        return tuple(_brief_info(r) for r in repo.briefs(store, start, end))

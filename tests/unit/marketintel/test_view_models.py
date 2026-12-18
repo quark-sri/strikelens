@@ -20,31 +20,43 @@ from strikelens.marketdata.domain import StoreUnavailableError as MarketdataUnav
 from strikelens.marketintel.api import StoreBusyError, StoreUnavailableError
 from strikelens.marketintel.domain import (
     BreadthResult,
+    CrossAssetSignal,
+    MacroEvent,
+    MacroItem,
     MarketSnapshot,
     Notice,
     NoticeCode,
+    PostureResult,
+    PostureValue,
     Quadrant,
     Reason,
     Regime,
     RegimeChange,
     RotationRank,
     SectionStatus,
+    SentimentReading,
+    TermState,
     TrendState,
     VolState,
+    Vote,
 )
 from strikelens.view.data import MarketDataPage, Message, ViewSources, default_date, read_page
 from strikelens.view.model import PageModel
 from strikelens.view.pages import build_page
 from tests.fakes import FakeClock
 
-BUILT_PAGES = ("Market data", "Regime", "Breadth", "Runs")
-PAGE_TASK = {
-    "Brief": "T093",
-    "Rotation": "T094",
-    "Macro": "T095",
-    "Cross-asset and posture": "T096",
-    "Sentiment": "T097",
-}
+BUILT_PAGES = (
+    "Market data",
+    "Regime",
+    "Breadth",
+    "Rotation",
+    "Macro",
+    "Cross-asset and posture",
+    "Sentiment",
+    "Brief",
+    "Runs",
+)
+PAGE_TASK: dict[str, str] = {}  # every page is built
 DAY = date(2026, 3, 10)
 NOW = datetime(2026, 3, 11, 12, 0, tzinfo=UTC)
 STALE_SPY = Notice(
@@ -136,6 +148,21 @@ class FakeRun:
     counts: dict[str, int]
 
 
+@dataclass(frozen=True)
+class FakeBrief:
+    brief_day: date
+    version: int
+    data_date: date
+    written_at: datetime
+    late: bool
+    stale: bool
+    config_version: str = "cfg1"
+    run_id: str = "01JBRIEF"
+    missing_data_date: date | None = None
+    content: str = "Brief text."
+    word_count: int = 2
+
+
 @dataclass
 class FakeIntel:
     """A fake read API of spec 002. The first call raises ``error`` when it is set."""
@@ -146,9 +173,12 @@ class FakeIntel:
     changes: tuple[RegimeChange, ...] = ()
     breadth: dict[str, tuple[BreadthResult, ...]] = field(default_factory=dict)
     runs: tuple[FakeRun, ...] = ()
+    briefs: tuple[FakeBrief, ...] = ()
+    events: tuple[MacroEvent, ...] = ()
     error: Exception | None = None
     version: str = "cfg1"
     retries: list[Any] = field(default_factory=list)
+    asked_events: list[Any] = field(default_factory=list)
 
     def _enter(self, name: str, busy_retry_seconds: Sequence[float] | None) -> None:
         self.calls.append(name)
@@ -177,6 +207,18 @@ class FakeIntel:
     ) -> MarketSnapshot | None:
         self._enter("get_snapshot", busy_retry_seconds)
         return self.snapshots.get((data_date, config_version or self.version))
+
+    def get_macro_events(
+        self,
+        start: date,
+        end: date,
+        *,
+        as_of: datetime | None = None,
+        busy_retry_seconds: Sequence[float] | None = None,
+    ) -> tuple[MacroEvent, ...]:
+        self._enter("get_macro_events", busy_retry_seconds)
+        self.asked_events.append((start, end, as_of))
+        return tuple(e for e in self.events if start <= e.event_date <= end)
 
     def get_regime_history(
         self,
@@ -214,6 +256,25 @@ class FakeIntel:
     ) -> tuple[BreadthResult, ...]:
         self._enter("get_breadth", busy_retry_seconds)
         return tuple(b for b in self.breadth.get(index_code, ()) if start <= b.data_date <= end)
+
+    def list_briefs(
+        self, start: date, end: date, *, busy_retry_seconds: Sequence[float] | None = None
+    ) -> tuple[FakeBrief, ...]:
+        self._enter("list_briefs", busy_retry_seconds)
+        return tuple(b for b in self.briefs if start <= b.brief_day <= end)
+
+    def get_brief(
+        self,
+        brief_day: date,
+        *,
+        version: int | None = None,
+        busy_retry_seconds: Sequence[float] | None = None,
+    ) -> FakeBrief | None:
+        self._enter("get_brief", busy_retry_seconds)
+        found = [b for b in self.briefs if b.brief_day == brief_day]
+        if version is not None:
+            found = [b for b in found if b.version == version]
+        return max(found, key=lambda b: b.version) if found else None
 
     def list_runs(
         self,
@@ -287,13 +348,16 @@ def _snapshot(day: date, version: str = "cfg1", **sections: SectionStatus) -> Ma
         weights_used={},
         periods_left_out=(),
         rs_score=1.0,
-        rs_momentum=None,
+        rs_momentum=0.455,
         rank=1,
         rank_change=None,
         quadrant=Quadrant.LEADING,
         notices=(STALE_XLE,),
     )
-    status = {s: SectionStatus.OK for s in ("regime", "breadth", "rotation", "macro", "sentiment")}
+    status = {
+        s: SectionStatus.OK
+        for s in ("regime", "breadth", "rotation", "macro", "cross_asset", "sentiment")
+    }
     status.update(sections)
     return MarketSnapshot(
         data_date=day,
@@ -306,10 +370,33 @@ def _snapshot(day: date, version: str = "cfg1", **sections: SectionStatus) -> Ma
         regime=_regime(day, 4, (STALE_SPY,)),
         breadth=(_breadth(day, "SP500", 4210),),
         rotation=(rotation,),
-        cross_asset=(),
-        macro=(),
-        sentiment=None,
-        posture=None,
+        cross_asset=(
+            CrossAssetSignal(
+                day, "gold", "GLD", Decimal("190.10"), TrendState.UPTREND, {21: 0.5, 63: 1.25}, day
+            ),
+        ),
+        macro=(
+            MacroItem(
+                day, "t10y2y", Decimal("-0.1500"), day, day, Decimal("-0.0200"), True, 12, 12
+            ),
+        ),
+        sentiment=SentimentReading(
+            day,
+            Decimal("15.1"),
+            Decimal("16.2"),
+            Decimal("18.3"),
+            None,
+            TermState.CONTANGO,
+            0.8851,
+            41.25,
+            Decimal("0.91"),
+            0.9051,
+            55.55,
+            ("high_pc",),
+        ),
+        posture=PostureResult(
+            day, PostureValue.NEUTRAL, 1, (Vote("vix", 18.0, 1), Vote("credit", None, None)), ()
+        ),
         sections=status,
         notices=(STALE_SPY, STALE_XLE),
     )
@@ -362,6 +449,41 @@ def _full_day(tmp_path: Path) -> tuple[ViewSources, FakeIntel, FakeReader, list[
             "SP500": tuple(_breadth(d, "SP500", 4000 + 70 * i) for i, d in enumerate(last5)),
             "NDX": tuple(_breadth(d, "NDX", 900 + 10 * i) for i, d in enumerate(last5)),
         },
+        briefs=(
+            FakeBrief(
+                date(2026, 3, 11), 1, DAY, datetime(2026, 3, 11, 13, 0, tzinfo=UTC), False, False
+            ),
+            FakeBrief(
+                date(2026, 3, 11), 2, DAY, datetime(2026, 3, 11, 15, 0, tzinfo=UTC), True, True
+            ),
+        ),
+        events=(
+            MacroEvent(
+                "fed-2026-03-18",
+                "fed_meeting",
+                None,
+                date(2026, 3, 18),
+                None,
+                True,
+                "scheduled",
+                "fed_calendar_file",
+                NOW,
+            ),
+            MacroEvent(
+                "fred-cpi",
+                "release",
+                "CPIAUCSL",
+                date(2026, 3, 12),
+                None,
+                True,
+                "scheduled",
+                "fred",
+                NOW,
+            ),
+            MacroEvent(
+                "late", "release", "GDP", date(2026, 4, 20), None, True, "scheduled", "fred", NOW
+            ),
+        ),
         runs=(
             FakeRun(
                 "01JRUN",
@@ -437,9 +559,37 @@ def _table(model: PageModel, name: str) -> Any:
             },
             (),
         ),
-        ("Macro", {}, ()),
-        ("Cross-asset and posture", {}, ()),
-        ("Sentiment", {}, ()),
+        (
+            "Macro",
+            {
+                "data date": "2026-03-10",
+                "run ID": "01JRUN",
+                "configuration version": "cfg1",
+                "revision": "2",
+            },
+            (),
+        ),
+        (
+            "Cross-asset and posture",
+            {
+                "data date": "2026-03-10",
+                "run ID": "01JRUN",
+                "configuration version": "cfg1",
+                "revision": "2",
+                "posture": "neutral (total 1)",
+            },
+            (),
+        ),
+        (
+            "Sentiment",
+            {
+                "data date": "2026-03-10",
+                "run ID": "01JRUN",
+                "configuration version": "cfg1",
+                "revision": "2",
+            },
+            (),
+        ),
         (
             "Market data",
             {
@@ -451,7 +601,19 @@ def _table(model: PageModel, name: str) -> Any:
             },
             ("STALE_DATA: stale SPY",),
         ),
-        ("Brief", {}, ()),
+        (
+            "Brief",
+            {
+                "brief day": "2026-03-11",
+                "version": "2",
+                "data date": "2026-03-10",
+                "configuration version": "cfg1",
+                "run ID": "01JBRIEF",
+                "late": "True",
+                "stale": "True",
+            },
+            (),
+        ),
         ("Runs", {}, ()),
     ],
 )
@@ -716,6 +878,52 @@ def test_page_tables_hold_the_read_values(tmp_path: Path, page: str) -> None:
         assert series["SP500"][-1] == (DAY, 4280)
         assert series["SP500"][0] == (days[-5], 4000)
         assert series["NDX"][-1] == (DAY, 940)
+    elif page == "Rotation":
+        table = _table(model, "Sector rotation")
+        assert table.rows == (("XLE", 1, None, 1.0, 0.46, "leading", ""),)
+        assert model.notices == ("STALE_DATA: no bar for the last closed session 2026-03-10: XLE",)
+        assert model.charts[0].series == {"XLE": ((1.0, 0.46),)}  # score and momentum
+    elif page == "Macro":
+        items = _table(model, "Macro items")
+        assert items.rows == (
+            ("t10y2y", Decimal("-0.1500"), DAY, DAY, Decimal("-0.0200"), True, 12, 12),
+        )
+        events = _table(model, "Next events")
+        # The events of 30 days from the date, by date (rule 9): the one of 2026-04-20 is out.
+        assert [r[0] for r in events.rows] == [date(2026, 3, 12), date(2026, 3, 18)]
+        assert src.intel.asked_events == [(DAY, date(2026, 4, 9), NOW)]  # type: ignore[attr-defined]
+    elif page == "Cross-asset and posture":
+        assets, votes = (_table(model, "Assets"), _table(model, "Votes"))
+        assert assets.columns[-2:] == ("change 21", "change 63")
+        assert assets.rows == (("gold", "GLD", Decimal("190.10"), DAY, "uptrend", 0.5, 1.3),)
+        assert [r[2] for r in votes.rows] == [1, "no_vote"]
+        assert dict(model.header)["posture"] == "neutral (total 1)"
+    elif page == "Sentiment":
+        row = dict(
+            zip(_table(model, "Sentiment").columns, _table(model, "Sentiment").rows[0], strict=True)
+        )
+        assert row["term state"] == "contango"
+        assert row["ratio 30d/3m"] == 0.89
+        assert row["vix pct"] == 41.3
+        assert row["put/call pct"] == 55.6
+        assert row["flags"] == "high_pc"
+        assert [x for x, _ in model.charts[0].series["vix"]] == ["9d", "30d", "3m"]
+    elif page == "Brief":
+        table = _table(model, "Brief versions")
+        assert len(table.rows) == 2
+        assert table.rows[0] == (
+            date(2026, 3, 11),
+            1,
+            DAY,
+            datetime(2026, 3, 11, 13, 0, tzinfo=UTC),
+            False,
+            False,
+            False,
+        )
+        assert table.rows[1][1] == 2
+        assert table.rows[1][-1] is True  # the latest version is the one shown
+        assert model.messages == ("Brief text.",)
+        assert model.charts == ()
     elif page == "Runs":
         table = _table(model, "Runs")
         assert len(table.rows) == 2

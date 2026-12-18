@@ -133,7 +133,9 @@ def start_run(
     trigger: RunTrigger,
     config_version: str,
     data_date: date | None = None,
+    started_at: datetime | None = None,
 ) -> None:
+    """Insert the run row. ``started_at`` defaults to the store clock."""
     _insert(
         store,
         "intel_run",
@@ -143,7 +145,7 @@ def start_run(
             "trigger": str(trigger),
             "config_version": config_version,
             "data_date": data_date,
-            "started_at": store.clock.now(),
+            "started_at": started_at if started_at is not None else store.clock.now(),
         },
     )
 
@@ -254,6 +256,19 @@ def latest_snapshot(
         params.append(at_or_before)
     rows = _select(store, "snapshot", where, params, "revision DESC")
     return rows[0] if rows else None
+
+
+def latest_snapshot_before(
+    store: IntelStore, config_version: str, before: date
+) -> dict[str, Any] | None:
+    """The latest revision of the latest data date before ``before`` (a stale brief)."""
+    row = store.one(
+        "SELECT max(data_date) FROM snapshot WHERE config_version = ? AND data_date < ?",
+        [config_version, before],
+    )
+    if row is None or row[0] is None:
+        return None
+    return latest_snapshot(store, row[0], config_version)
 
 
 def snapshot_dates(store: IntelStore, config_version: str) -> set[date]:
@@ -391,6 +406,11 @@ def insert_brief(store: IntelStore, row: Mapping[str, Any]) -> int:
 def latest_brief(store: IntelStore, brief_day: date) -> dict[str, Any] | None:
     rows = _select(store, "brief", "brief_day = ?", [brief_day], "version DESC")
     return rows[0] if rows else None
+
+
+def briefs(store: IntelStore, start: date, end: date) -> list[dict[str, Any]]:
+    """The brief rows with a brief day from ``start`` to ``end``, by day and version."""
+    return _select(store, "brief", "brief_day BETWEEN ? AND ?", [start, end], "brief_day, version")
 
 
 # --- Reads for the regime command -----------------------------------------------------------

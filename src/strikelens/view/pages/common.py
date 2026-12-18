@@ -90,4 +90,16 @@ def render_model(model: PageModel) -> None:
 
 
 def _frame(table: Table) -> Mapping[str, list[object]]:
-    return {c: [row[i] for row in table.rows] for i, c in enumerate(table.columns)}
+    """The table as columns. A whole-number column with gaps becomes text: the table widget
+    would turn ``1`` into ``1.0`` when a value is missing."""
+    columns: dict[str, list[object]] = {}
+    for i, name in enumerate(table.columns):
+        values: list[object] = [row[i] for row in table.rows]
+        present = [v for v in values if v is not None]
+        whole = bool(present) and all(
+            isinstance(v, int) and not isinstance(v, bool) for v in present
+        )
+        if whole and len(present) < len(values):
+            values = [None if v is None else str(v) for v in values]
+        columns[name] = values
+    return columns

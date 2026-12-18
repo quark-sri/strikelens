@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -67,6 +68,31 @@ def _ingest_context(app: AppContext, store: Store, sources: Sources) -> IngestCo
         fallback_actions=sources.fallback_actions,
         assets=sources.assets,
     )
+
+
+class RefreshCancelledError(Exception):
+    """The caller asked to stop the daily refresh before or after the store work."""
+
+
+def run_daily_refresh(
+    app: AppContext, is_cancelled: Callable[[], bool] | None = None
+) -> RefreshReport:
+    """Run the daily refresh in one writer store session (FR-017 to FR-021d).
+
+    ``is_cancelled`` is checked before the writer store opens and after the refresh. The
+    refresh has no hook between its batches. Raises ``RefreshCancelledError`` when it is true.
+    """
+
+    def check() -> None:
+        if is_cancelled is not None and is_cancelled():
+            raise RefreshCancelledError("the daily refresh was cancelled")
+
+    sources = app.sources()
+    check()
+    with app.writer_store() as store:
+        report = run_refresh(_ingest_context(app, store, sources))
+    check()
+    return report
 
 
 def _report(
@@ -211,8 +237,7 @@ def refresh(
             )
         _report("intraday_refresh", report, as_json)
         raise typer.Exit(int(RESULT_EXIT[report.result]))
-    with app.writer_store() as store:
-        daily = run_refresh(_ingest_context(app, store, sources))
+    daily = run_daily_refresh(app)
     _report("refresh", daily, as_json)
     raise typer.Exit(int(RESULT_EXIT[daily.result]))
 
